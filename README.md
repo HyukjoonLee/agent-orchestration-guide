@@ -7,10 +7,12 @@ AI 에이전트에게 일을 맡기고, 코디네이터가 작업과 결과를 �
 ## 어디서 시작하나요?
 
 1. [개념과 역할](docs/concepts.md): 에이전트·코디네이터·오케스트레이션의 관계
-2. [첫 실습](examples/task-list/README.md): 가상의 할 일 목록에 필터 추가하기
-3. [지시문 템플릿](templates/prompts.md): 코디네이터·구현자·리뷰어에게 전달할 내용
-4. [진행과 실패 관리](docs/workflow.md): 충돌, 재작업, 인계, 완료 판단
-5. [Orca에 적용하기](docs/orca.md): 개념을 실제 작업 환경에 연결하기
+2. [멀티 에이전트 구성](docs/multi-agent.md): 단일·순차·병렬 구성과 작업 분할
+3. [역할별 모델 선택](docs/model-selection.md): 선택 기준, 구체적인 배정 예시, 변경 판단
+4. [첫 실습](examples/task-list/README.md): 가상의 할 일 목록에 필터 추가하기
+5. [지시문 템플릿](templates/prompts.md): 코디네이터·구현자·리뷰어에게 전달할 내용
+6. [진행과 실패 관리](docs/workflow.md): 충돌, 재작업, 인계, 완료 판단
+7. [Orca에 적용하기](docs/orca.md): 개념을 실제 작업 환경에 연결하기
 
 ## 가장 작은 운영 흐름
 

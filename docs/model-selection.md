@@ -1,8 +1,12 @@
 # 역할별 모델 선택
 
-**Orca가 설치된 환경에서 사용할 에이전트 도구와 모델을 고르는 문서입니다.** 기본 운영 예시는 Orca 안의 Codex 코디네이터이며, 워커는 작업에 맞춰 Codex·Claude Code·Antigravity를 배정합니다. 아래 단일 도구 구성도 Orca 안에서 사용하는 대안입니다. Orca 자체를 생략하는 구성은 이번 기본 지원 범위가 아닙니다.
+**Orca가 설치된 환경에서 사용할 에이전트 도구와 모델을 고르는 문서입니다.** 코디네이터와 워커는 사용자가 선택한 도구 안에서 배정합니다. 단일 도구와 혼합 구성 모두 Orca 안에서 운영합니다. Orca 자체를 생략하는 구성은 이번 기본 지원 범위가 아닙니다.
 
 에이전트의 **역할**, 추론을 수행하는 **모델**, 파일·터미널 등 **실행 도구**를 따로 고르세요. 같은 모델도 제공되는 도구·권한·입력 자료에 따라 결과가 달라집니다. 이 문서는 모델 순위표가 아니라 배정과 검증 방법을 제안합니다.
+
+## 재현 기본값과 설명 예시
+
+설치 스킬이 읽는 [실사용 재현 기본 프로필](../skills/agent-team-guide/references/runtime-profile.md)에 모델·effort·속도·동시성의 시작값을 모았습니다. 실제 설치 시 선택한 역할별 후보는 로컬 `profile.json`에 저장되며 배정 시 이 선택을 우선합니다. 아래 표는 선택 이유와 대안을 설명합니다. 재현 구성을 선택한 경우 제품 기본값 대신 프로필의 역할별 시작값을 명시하고 지원 여부·실제 적용값을 확인합니다.
 
 ## 먼저 확인할 것
 
@@ -36,9 +40,13 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 |---|---|---|
 | Codex | GPT-6 Astra: 어려운 판단과 복잡한 결과물. GPT-6.1 Sol: 복잡한 기술 작업에서 성능·비용 균형. Luna: 범위가 명확한 수정·추출 | Astra를 코디네이터 후보, Sol을 복잡한 구현·독립 리뷰 후보, Luna를 좁은 작업 후보로 평가 |
 | Claude Code | Opus 5.5: 장기 에이전트 코딩·지식 작업. Sonnet 5.5: 속도·지능 균형. Haiku 5.5: 분류·추출·라우팅. Fable 5.2: 어려운 추론·장기 작업 | Sonnet을 일반 구현, Opus를 복잡한 구현·판단, Haiku를 정형 작업, Fable을 난도 높은 문제의 후보로 평가 |
-| Antigravity | Gemini 4 Hydrogen: 일상 코딩·유지보수. Gemini 4 Argon/Carbon: 복잡한 시스템·깊은 추론이 필요한 작업 | Hydrogen을 조사·재현·일반 구현, Argon/Carbon을 복잡한 분석·설계의 후보로 평가 |
+| Antigravity | Gemini 4 Hydrogen: 일상 코딩·유지보수. Gemini 4 Argon: 복잡한 시스템·깊은 추론이 필요한 작업 | Hydrogen을 조사·재현·일반 구현, Argon을 복잡한 분석·설계의 후보로 평가 |
+
+이 표의 Luna·Haiku와 재현 프로필의 Terra, effort low·xhigh는 현재 `profile` 검증기가 지원하지 않는 확장 설명입니다. 로컬 허용 목록에 넣을 수 없고 `route`도 반환하지 않습니다. Fable·Argon·Astra도 해당 역할의 profile 후보에 없으면 사용자가 명시적으로 선택하기 전에 호출하지 않습니다. 기준은 [실사용 재현 기본 프로필](../skills/agent-team-guide/references/runtime-profile.md)을 따릅니다.
 
 근거: [OpenAI 모델 선택](https://developers.openai.com/api/docs/guides/model-selection), [Claude 모델 개요](https://platform.claude.com/docs/en/models/overview), [Antigravity 모델 안내](https://antigravity.google/docs/models). 오른쪽 배정은 이 가이드의 제안이며 공급사 간 성능 비교 결과나 공식 역할 지정이 아닙니다. API에서 설명하는 모델이 현재 CLI에서도 그대로 제공된다는 뜻은 아닙니다.
+
+이 가이드의 Antigravity 구성은 실제 사용 환경을 기준으로 **Hydrogen을 일반 작업, Argon을 상위 판단·복잡한 분석 후보**로 사용합니다. 이는 모든 계정에 적용되는 보편적인 최상위 모델 선언이 아닙니다. 사용 경험이 없고 기준 환경의 제공 목록에도 없는 모델은 재현용 후보에 포함하지 않습니다. 새 사용자는 자신의 계정에서 두 모델의 접근 여부를 확인하세요.
 
 ## 여러 도구를 함께 쓰는 구성 예시
 
@@ -46,12 +54,12 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 
 | 역할 | 시작 후보 | 대안과 선택 이유 |
 |---|---|---|
-| 코디네이터 | Codex · GPT-6 Astra | Codex Sol 또는 Claude Code Opus 등도 후보. 요구 해석·결과 통합의 실제 품질로 선택 |
+| 코디네이터 | Codex · GPT-6 Astra | Claude Code를 코디네이터로 선택하면 Opus 5.5 · high가 기본값. 요구 해석·결과 통합의 실제 품질로 선택 |
 | 일반 구현 | Claude Code · Sonnet 5.5 또는 Antigravity · Hydrogen | 완료 기준, 기존 담당의 맥락, 도구 접근, 사용량을 보고 선택 |
 | 어려운 구현 | Claude Code · Opus 5.5 또는 Codex · GPT-6.1 Sol | 설계·계약이 복잡하면 구현 담당 자체에 충분한 능력 배정 |
 | 독립 리뷰 | Codex · GPT-6.1 Sol의 별도 세션 | Claude Code Opus나 Antigravity Argon 등의 독립 세션도 후보. 구현 참여 여부와 검토 근거가 중요 |
 | 조사·실패 재현 | Antigravity · Gemini 4 Hydrogen | 읽기 전용 자료 탐색·재현을 분리. 어려운 원인 분석은 Argon 또는 Opus/Sol 등으로 재평가 |
-| 정형 변환·추출 | 제공되는 Luna 또는 Haiku | 작은 범위와 명확한 검증이 있을 때 평가; 핵심 판단을 맡기기 위한 기본값은 아님 |
+| 정형 변환·추출 | 제공되는 Luna 또는 Haiku | 작은 범위와 명확한 검증이 있을 때 평가; 핵심 판단을 맡기기 위한 기본값은 아님. 현재 profile 검증기가 지원하지 않는 확장 설명 |
 
 예를 들어 Codex 코디네이터가 요구를 정리하고, Antigravity 담당이 버그를 재현한 뒤, Claude Code 담당이 수정하고, 별도 Codex 세션이 리뷰할 수 있습니다. 재현 결과가 수정의 선행 조건이면 순차로 진행합니다. 독립적인 문서 조사는 구현과 병렬로 진행할 수 있습니다.
 
@@ -61,15 +69,21 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 
 | 사용 가능한 환경 | 코디네이터 | 구현 | 독립 리뷰 |
 |---|---|---|---|
-| Claude Code만 | Opus/Sonnet | Sonnet, 어려우면 Opus | 구현에 참여하지 않은 별도 Claude 세션 |
-| Codex만 | Astra/Sol | Sol 또는 범위가 좁다면 제공되는 가벼운 후보 | 별도 Codex 세션 |
-| Antigravity만 | 제공되는 Argon/Carbon | Hydrogen 또는 복잡도에 맞는 후보 | 별도 Antigravity 세션 |
+| Claude Code만 | Opus 5.5 · high | Sonnet, 어려우면 Opus | 구현에 참여하지 않은 별도 Claude 세션 |
+| Codex만 | Astra · high | Sol 또는 범위가 좁다면 제공되는 가벼운 후보 | 별도 Codex 세션 |
+| Antigravity만 | Hydrogen · high 후보; 코디네이터 적합성 검증 필요 | Hydrogen 또는 복잡도에 맞는 후보 | 별도 Antigravity 세션 |
 | Codex + Claude Code | Codex의 판단 모델 | Claude Code의 구현 모델 | 별도 Codex 또는 Claude 세션 |
 | 세 도구 모두 | 요구 해석에 적합한 도구·모델 | 작업별 Claude Code·Codex·Antigravity | 구현에서 독립된 적합한 담당 |
 
 특정 모델에 접근할 수 없다면 있는 모델로 요구 수준을 충족하는지 먼저 확인하세요. 역할을 채우려고 구독을 추가할 필요는 없습니다. 같은 모델의 여러 세션으로도 시작할 수 있고, 사용 가능한 도구가 늘어나면 명확한 이익이 있는 역할부터 분리합니다.
 
+Claude Code 코디네이터는 지속 운영과 판단 품질을 함께 고려해 Opus 5.5를 기본으로 합니다. Fable 5.2는 사용자가 품질 우선 구성으로 선택하거나 어려운 판단을 별도로 검토할 때 사용하는 후보입니다. Argon은 한도가 제한된 환경에서 상시 코디네이터로 권장하지 않습니다.
+
 ## 사용량과 실행 환경까지 고려하기
+
+구현·탐색·반복 테스트를 위임하면 워커에서 많은 토큰을 사용할 수 있지만, 코디네이터도 누적 대화와 워커 결과를 읽고 판단합니다. 역할만으로 사용량 비율을 단정하지 않습니다. 토큰 수와 구독 한도 소모도 동일한 지표로 취급하지 않습니다.
+
+한도 부족 시에는 사용자가 미리 허용한 도구·대체 모델 안에서 전환합니다. 모델별 제한인지 계정 공통 제한인지 확인하고, 목표·결정·진행 중인 워커·남은 검증을 인계하며 전환 사실과 실제 모델을 알립니다. 대체 모델로 판단하기 어려운 중요 쟁점은 보류하고, 대안이 없으면 상태를 보존하고 대기합니다. `ai route`는 로컬에 허용된 후보와 전달받은 제한 정보를 기준으로 다음 후보 또는 대기를 반환합니다. 자동 한도 감시나 실행 중 세션 변경은 하지 않습니다. 실제 전환 절차와 테스트 범위는 [전환·인계](fallback.md)를 확인하세요.
 
 - 도구마다 로그인·권한·연결 자료·설치 의존성이 다를 수 있습니다. 다른 담당도 같은 파일과 검증 도구에 접근할 수 있는지 확인합니다.
 - Codex·Claude Code·Antigravity의 현재 한도와 초기화 시점을 각각 확인합니다. 공급 경로나 계정에 따라 사용량 공유 관계가 다를 수 있으므로 서로 독립된 무료 자원처럼 가정하지 않습니다.
@@ -79,7 +93,7 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 
 ## 제품 내부 조율과 팀 전체 조율
 
-Antigravity의 **Orchestrator** 선택지는 한 대화 안에서 Argon 또는 Carbon이 계획·검토하고 Hydrogen이 구현하는 구성입니다. 계정별 제공 여부와 고정 설정은 [공식 모델 안내](https://antigravity.google/docs/models)에서 확인합니다.
+이 가이드에서 다루는 Antigravity의 **Orchestrator (Argon)** 선택지는 한 대화 안에서 Argon이 계획·검토하고 Hydrogen이 구현하는 구성입니다. 계정별 제공 여부와 고정 설정은 [공식 모델 안내](https://antigravity.google/docs/models)에서 확인합니다.
 
 이 제품 기능과 Orca에서 Codex·Claude Code·Antigravity 워커 전체를 관리하는 코디네이터 역할은 범위가 다릅니다. 내부 계획·검토가 있다고 팀의 독립 리뷰까지 끝난 것으로 보지 않습니다. 상위 조율과 내부 자동 위임을 함께 쓸 때는 작업 소유권·실제 실행 수·종료 보고가 일치하는지 확인해야 합니다.
 
@@ -87,7 +101,7 @@ Antigravity의 **Orchestrator** 선택지는 한 대화 안에서 Argon 또는 C
 
 모델, 추론 강도(reasoning effort 또는 thinking 설정), 속도 옵션은 별도 항목입니다. 같은 이름의 설정이라도 도구·모델마다 지원과 의미가 다를 수 있습니다. 지원되지 않는 값을 추측해서 지정하지 마세요.
 
-처음에는 해당 환경의 문서화된 기본 설정으로 실행하고 실제 적용값을 확인합니다. 입력이 충분한데 판단의 깊이가 부족하면 지원 범위에서 추론 강도를 올려 비교합니다. 더 높은 강도나 다른 모델이 지연·비용 대비 효과가 있는지는 작업 결과로 확인해야 합니다.
+재현 구성에서는 프로필의 역할별 시작 effort와 Standard 속도를 기준으로 지원 여부와 실제 적용값을 확인합니다. 지원되지 않으면 대안과 차이를 알리고 선택하며 제품 기본값으로 조용히 대체하지 않습니다. 입력이 충분한데 판단의 깊이가 부족하면 지원 범위에서 추론 강도를 올려 비교합니다. 더 높은 강도나 다른 모델이 지연·비용 대비 효과가 있는지는 작업 결과로 확인해야 합니다.
 
 ## 실패했을 때의 순서
 

@@ -6,18 +6,18 @@ AI 에이전트에게 일을 맡기고, 코디네이터가 작업과 결과를 �
 
 ## 설치해서 사용하기
 
-먼저 **Orca와 사용할 에이전트 CLI를 설치하고 로그인**하세요. 기본 운영 예시는 Orca 안의 Codex 코디네이터와 작업별 Claude Code·Codex·Antigravity 워커 구성입니다. 세 CLI를 모두 준비할 필요는 없지만 사용할 역할의 도구·모델 접근은 확인해야 합니다. 현재 버전의 `orca-cli`·`orchestration` 실행 가이드가 사용 가능한지도 확인하세요.
+먼저 **[Orca 공식 다운로드](https://orca.dev/download)** 또는 [공식 설치 안내](https://orca.dev/docs/install)로 Orca를 설치하세요. CLI 등록 → 에이전트 CLI 설치·로그인 → Orca 실행 스킬 설치는 [처음 설치하는 순서](docs/setup.md)에 정리했습니다. 코디네이터는 사용하는 도구에 맞게 선택합니다. Codex는 Astra · high, Claude Code는 Opus 5.5 · high가 기본값입니다. 혼합 운영 예시는 작업별 Claude Code·Codex·Antigravity 워커를 조합하며, 실제 배정은 사용자가 허용한 도구로 제한합니다. 세 CLI를 모두 준비할 필요는 없지만 사용할 역할의 도구·모델 접근은 확인해야 합니다. 현재 버전의 `orca-cli`·`orchestration` 실행 가이드가 사용 가능한지도 확인하세요.
 
-그다음 macOS·zsh·Python 3.9+ 환경에서 clone한 폴더로 이동한 뒤 실행합니다. **clone만으로 설정이 적용되지는 않습니다.**
+위 준비를 마친 뒤 macOS·zsh·Python 3.9+ 환경에서 clone한 폴더로 이동해 실행합니다. **clone만으로 설정이 적용되지는 않습니다.**
 
 ```bash
-python3 manage.py apply --dry-run
-python3 manage.py apply
+# Claude Code만 사용하는 예시
+python3 manage.py apply --agents claude --dry-run
+python3 manage.py apply --agents claude
 python3 manage.py status
-python3 manage.py doctor
 ```
 
-새 터미널에서 `ai update`로 설치된 에이전트 CLI를 업데이트할 수 있습니다. 기존 `ai`를 유지하려면 apply/status에 `--skip-ai`를 사용하세요. [설치·백업·해제 안내](docs/setup.md)에서 변경 경로와 지원 범위를 먼저 확인하세요.
+새 터미널에서 `python3 manage.py doctor`로 경로를 확인한 뒤 `ai update`로 선택한 에이전트 CLI만 업데이트할 수 있습니다. 기존 `ai`를 유지하려면 최초 apply에 `--skip-ai`를 추가하세요. 선택은 로컬에 저장됩니다. [설치·백업·해제 안내](docs/setup.md)에서 변경 경로와 지원 범위를 먼저 확인하세요.
 
 공통 지침은 [instructions/common.md](instructions/common.md), 팀 배정 스킬은 [agent-team-guide](skills/agent-team-guide/SKILL.md)입니다. [계승한 기능과 제외한 개인 설정](docs/inherited-features.md)을 확인할 수 있습니다.
 
@@ -55,6 +55,6 @@ flowchart LR
 
 ## 이 저장소의 범위
 
-설치 가능한 공통 운영 지침·팀 스킬, `ai update`, 설치·점검·해제 도구와 교육용 설명을 제공합니다. 에이전트 실행기·Orca 설치 프로그램·자동 모델 선택 기능은 포함하지 않습니다. 개인 작업 기록, 실제 서비스 정보, 인증정보 없이 가상의 사례만 사용합니다.
+설치 가능한 공통 운영 지침·팀 스킬, `ai update`, 설치·점검·해제 도구와 교육용 설명을 제공합니다. 선택한 도구·역할별 모델 후보를 로컬에 저장하고 `ai route`로 허용된 다음 후보를 계산합니다. 에이전트 실행기·Orca 설치 프로그램·백그라운드 한도 감시기는 포함하지 않습니다. 한도 확인 후 실제 전환은 [전환·인계 절차](docs/fallback.md)에 따라 Orca 코디네이터가 수행합니다. 개인 작업 기록, 실제 서비스 정보, 인증정보 없이 가상의 사례만 사용합니다.
 
 실습 결과를 다른 사람에게 전달하기 전에는 [공유 점검](docs/sharing.md)을 확인하세요. 외부 제품의 설치·모델 실행 절차는 사용하는 버전의 안내로 확인합니다. 설치 도구의 검증과 실제 에이전트 실행 검증은 구분합니다.

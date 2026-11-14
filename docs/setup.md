@@ -2,55 +2,143 @@
 
 **이 가이드의 기본 사용에는 Orca가 필요합니다.** Orca 설치 → 사용할 에이전트 CLI 설치·로그인 → 이 레포 설정 적용 → Orca 실습 순서로 준비합니다. `orca-cli`·`orchestration` 가이드도 현재 설치 버전에서 사용할 수 있어야 합니다. 외부 제품 설치와 인증은 이 레포가 자동 처리하지 않습니다.
 
-현재 지원 범위는 **macOS + zsh + Python 3.9 이상**입니다. Python 패치 버전을 강제하거나 시스템 Python을 교체하지 않습니다. Git도 필요합니다. Windows·Linux 설치는 검증하지 않았습니다.
+현재 지원 범위는 **macOS + zsh + Python 3.9 이상**입니다. Python 패치 버전을 강제하거나 시스템 Python을 교체하지 않습니다. Git도 필요합니다. Windows·Linux 설치는 검증하지 않았습니다. 새 Mac에서 Git 실행 시 개발 도구가 없다는 안내가 나오면 [Apple Command Line Tools 설치 안내](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools)에 따라 `xcode-select --install`로 설치를 요청할 수 있습니다. 설치 후 `git --version`과 `python3 --version`을 다시 확인하세요. Command Line Tools 설치만으로 Python 3.9 이상이 보장되는 것은 아닙니다.
 
 clone은 파일을 내려받는 단계입니다. `apply`를 실행해야 지침·스킬·명령이 연결됩니다. 이 설치는 에이전트 CLI·Orca 설치, 로그인, 모델 접근 권한, 실행 중인 세션 이전을 대신하지 않습니다.
 
-## 준비 완료의 구분
+## 1. Orca 설치와 CLI 등록
+
+공식 링크 확인일: **2026-11-14**. 이 문서의 설치 명령은 안내용이며 작성 과정에서 앱을 새로 설치하거나 업데이트하지 않았습니다.
+
+- [Orca 공식 다운로드](https://orca.dev/download)
+- [Orca 공식 설치 안내](https://orca.dev/docs/install)
+- [Orca 공식 문서](https://orca.dev/docs)
+
+다운로드 페이지에서 자신의 Mac에 맞는 **Apple Silicon 또는 Intel** DMG를 선택하고 앱을 설치·실행합니다. 공식 설치 문서의 현재 macOS 요구사항은 13.4 이상이며, 사용할 에이전트 CLI의 요구사항도 함께 확인하세요. Homebrew를 이미 사용한다면 다음 공식 명령으로 설치할 수도 있습니다. DMG와 Homebrew 중 한 방법을 선택합니다.
+
+```bash
+brew install --cask stablyai/orca/orca
+```
+
+첫 실행에서 필요한 폴더 접근과 기존 설정 가져오기 항목을 확인하세요. 기존 설정 가져오기를 무조건 선택할 필요는 없습니다. Orca에서 작업할 저장소를 추가하고, **Settings → General → Orca CLI**에서 CLI를 등록합니다. 새 터미널에서 다음을 확인합니다. [CLI 등록 안내](https://orca.dev/docs/cli/overview)
+
+```bash
+command -v orca
+orca --version
+```
+
+`orca`를 찾지 못하면 앱의 CLI 등록과 새 터미널의 PATH를 확인하세요. 이 가이드의 명령은 macOS 일반 설치 기준입니다. 다른 운영체제나 개발 빌드의 실행 파일 이름을 그대로 적용하지 않습니다.
+
+## 2. 사용할 에이전트 CLI 설치·로그인
+
+사용할 도구를 하나 이상 선택합니다. Claude Code만으로도 코디네이터·구현·독립 리뷰 역할을 별도 세션에 배정할 수 있습니다. 이미 설치·로그인되어 있다면 재설치 대신 현재 환경을 확인하세요.
+
+| 도구 | 공식 설치·시작 안내 | 이 가이드에서의 용도 |
+|---|---|---|
+| Codex | [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) | Astra 코디네이터, 구현 또는 독립 리뷰 |
+| Claude Code | [설치 안내](https://code.claude.com/docs/en/setup) | Opus 5.5 코디네이터, 구현·설계·리뷰 |
+| Antigravity | [시작 안내](https://antigravity.google/docs/getting-started) | CLI `agy`를 통한 조사·재현·구현 후보 |
+
+사용할 도구만 공식 절차에 따라 설치하고 각 계정으로 로그인합니다. 설치 위치·지원 모델·요금제는 제품별로 확인합니다. Orca 설치나 이 레포 설치가 다른 제품의 인증을 대신하지 않습니다. `ai update`도 최초 설치·로그인 명령은 아닙니다.
+
+Orca에서 사용할 도구로 세션을 열 수 있는지 확인하세요. 실행 파일이 있다는 것과 계정의 모델 접근이 가능한 것은 별개의 확인입니다.
+
+## 3. Orca 실행 스킬 준비
+
+Orca의 `orca-cli`·`orchestration`은 실제 작업 배정과 진행 관리를 위한 실행 가이드입니다. 이 레포의 `agent-team-guide`는 역할·검증 기준을 정하는 정책이며 실행 스킬을 대체하지 않습니다. [공식 스킬 안내](https://orca.dev/docs/cli/skills)
+
+로컬 Orca **1.4.258**에서 아래 설치 명령의 도움말과 두 가이드 조회를 확인했습니다. 설치 쓰기 작업은 실행하지 않았습니다. 사용하는 버전의 도움말이 다르면 그 버전의 안내를 우선하세요.
+
+```bash
+orca skills install --help
+orca skills install --skill orca-cli --skill orchestration --dry-run
+orca skills install --skill orca-cli --skill orchestration
+orca skills get orca-cli
+orca skills get orchestration
+```
+
+실제 설치 명령은 로컬 스킬 파일을 변경합니다. 먼저 dry-run 결과의 대상 에이전트와 경로를 확인하세요. 건너뛴 항목이나 기존 수정본이 있으면 그 이유를 확인하고, 강제 덮어쓰기로 해결하지 않습니다. 사용할 CLI를 나중에 추가했다면 해당 에이전트에서도 실행 스킬을 읽을 수 있는지 다시 확인하세요.
+
+`skills get` 성공은 가이드 조회 성공이며 설치 위치·에이전트의 인식·워커 실행 성공을 보장하지 않습니다. 명령이 지원되지 않으면 현재 설치가 이 가이드에 필요한 기능을 제공하는지 공식 안내에서 확인하세요.
+
+## 설정 설치 전에 알아둘 범위
 
 현재 `apply`는 Orca가 없어도 파일 연결을 수행합니다. `status`와 `doctor`도 Orca의 워커 실행·리뷰·통합을 검증하지 않습니다. 따라서 이 명령이 성공해도 아직 “같은 운영 환경이 준비됐다”고 판단하지 않습니다. [Orca 운영 준비 기준](orca.md)을 실제 실행으로 확인해야 합니다.
 
 `ai update`와 지침 연결은 기술적으로 Orca 없이도 동작하지만, 이것만으로 이 가이드의 기본 운영 흐름이 충족되지는 않습니다.
 
-## 설치
+## 4. 이 레포의 설정 설치
 
-GitHub에서 이 저장소의 Code 메뉴 주소로 clone한 뒤 저장소 폴더에서 실행하세요. 비공개 상태라면 저장소 접근 권한이 필요합니다.
+GitHub에서 이 저장소의 Code 메뉴에 표시되는 HTTPS 또는 SSH 주소를 복사합니다. 비공개 상태라면 먼저 저장소 접근 권한이 필요합니다. 아래 `<복사한 저장소 주소>`는 실제 주소로 바꿔 실행하세요.
+
+```bash
+git clone <복사한 저장소 주소> agent-orchestration-guide
+cd agent-orchestration-guide
+```
+
+계정 토큰을 clone 주소에 넣거나 설정 파일에 기록하지 마세요. 아래는 Claude Code만 선택하는 설치 예시입니다. 첫 설치에는 `--agents`가 필수이며, 설치된 실행 파일을 보고 구독을 추정하지 않습니다.
 
 ```bash
 python3 --version
-python3 manage.py apply --dry-run
-python3 manage.py apply
+python3 manage.py apply --agents claude --dry-run
+python3 manage.py apply --agents claude
 python3 manage.py status
-python3 manage.py doctor
 ```
 
-`python3`가 3.9 미만이면 설치된 `python3.12` 같은 지원 버전으로 위 명령을 실행합니다. `--dry-run`은 예정된 파일 작업을 출력하고 홈을 수정하지 않습니다. 설치 후 새 터미널을 열고 새 에이전트 세션에서 지침을 읽게 하세요. 진행 중인 세션에 자동 반영됐다고 가정하지 않습니다.
+`python3`가 3.9 미만이면 설치된 `python3.12` 같은 지원 버전으로 위 명령을 실행합니다. 설치된 `ai` 명령은 `python3`가 3.9 미만이면 PATH에서 `python3.99`부터 `python3.9`까지의 고정된 이름을 높은 버전부터 찾습니다. `--dry-run`은 예정된 파일 작업을 출력하고 홈을 수정하지 않습니다. 설치 후 새 터미널을 열고 새 에이전트 세션에서 지침을 읽게 하세요. 진행 중인 세션에 자동 반영됐다고 가정하지 않습니다. 새 터미널에서 이 레포로 다시 이동해 `python3 manage.py doctor`를 실행하세요. 기존 터미널은 변경된 PATH를 아직 읽지 않아 설치 직후 `ai: MISSING`을 표시할 수 있습니다.
 
 | 설치 대상 | 연결되는 원본 또는 동작 |
 |---|---|
 | `~/.agents/instructions/agent-orchestration-guide.md` | `instructions/common.md` |
 | `~/.agents/skills/agent-team-guide/` | `skills/agent-team-guide/` |
-| `~/.claude/skills/agent-team-guide/` | 같은 스킬 원본 |
+| `~/.claude/skills/agent-team-guide/` | Claude 선택 시 같은 스킬 원본 |
 | `~/.local/bin/ai` | `bin/ai` |
-| `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` | 가이드 참조 관리 블록 추가 |
-| 비어 있지 않은 `~/.codex/AGENTS.override.md` | 같은 참조 블록 추가 |
+| `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` | 선택한 도구에만 가이드·로컬 프로필 참조 블록 추가 |
+| 비어 있지 않은 `~/.codex/AGENTS.override.md` | Codex 선택 시 같은 참조 블록 추가 |
+| `~/.agents/state/agent-orchestration-guide/profile.json` | 도구 선택·역할별 모델·허용 대체 순서·skip-ai 저장 |
 | `~/.zshrc` | `.local/bin` PATH 관리 블록 추가 |
 
-관리 블록 이름은 `agent-orchestration-guide`입니다. 기존 `agent-settings` 블록·공통 정책 경로는 대체하지 않습니다. 함께 설치하면 두 지침이 읽힐 수 있으므로 모델 배정 등 서로 다른 기준은 현재 사용자·프로젝트 지침에 맞게 선택하세요.
+관리 블록 이름은 `agent-orchestration-guide`입니다. 기존 `agent-settings` 블록·공통 정책 경로는 대체하지 않습니다. 함께 설치하면 두 지침이 읽힐 수 있습니다. 기존 개인 정책을 유지할지 공유판 재현 프로필을 사용할지 시작 요청에 명시하세요. 물리적 파일 보존이 정책 충돌의 자동 해결을 뜻하지는 않습니다.
 
 기존 비관리 파일과 다른 대상을 가리키는 링크를 덮어쓰지 않습니다. 지침·셸 파일 자체가 심볼릭 링크인 경우에도 자동 수정하지 않습니다. 설치가 멈추면 표시된 경로를 확인하고 기존 구성을 보존한 채 배치 방법을 정하세요.
+
+## 도구 선택과 변경
+
+Codex 단독은 `--agents codex`, Antigravity 단독은 `--agents antigravity`를 사용합니다. 여러 도구를 선택할 때는 코디네이터 도구를 명시합니다.
+
+```bash
+python3 manage.py apply --agents codex claude antigravity --coordinator codex --dry-run
+python3 manage.py apply --agents codex claude antigravity --coordinator codex
+python3 manage.py profile
+```
+
+이 예시를 단일 도구 설치 뒤 그대로 실행할 필요는 없습니다. 실제 구독·사용할 도구만 선택하세요. `apply --agents ...`는 역할별 후보를 새로 구성하므로 fallback·skip-ai 선택을 유지하려면 해당 옵션도 다시 지정해야 합니다. 사용자가 직접 편집한 후보도 다시 생성됩니다. 도구 선택은 이 명령으로만 바꾸며 profile.json의 agents를 직접 편집하지 않습니다. 에이전트는 사용자의 명시 지시 없이 이 명령이나 profile 편집으로 허용 범위를 넓히지 않습니다. `apply`만 실행하면 저장된 설정을 그대로 재사용합니다. 기존 버전에서 업그레이드해 로컬 프로필이 없다면 최초 한 번 도구 선택이 필요합니다.
+
+선택에서 제외한 도구의 이 가이드 관리 블록·소유한 Claude 스킬 링크를 제거하고 개인 지침은 보존합니다. CLI 자체나 인증은 삭제하지 않습니다. 변경 후 새 세션을 열고 `status`를 확인하세요. 이미 실행 중인 세션이나 워커는 자동 종료·재설정하지 않습니다.
+
+`--allow-fallback`을 추가하면 명시된 동일 도구 내 대체 순서를 허용합니다. 기본은 대체 없이 대기입니다. Claude 코디네이터는 Opus 5.5 → Sonnet 5.5, Codex는 Astra → Sol이며, Antigravity 기본 Hydrogen에는 추가 대체 모델을 등록하지 않습니다. 세부 조건과 선택적 Fable 구성은 [전환·인계](fallback.md)를 참고하세요.
+
+## 설치 지침과 스킬 인식 확인
+
+새 에이전트 세션에서 공통 지침 경로와 `agent-team-guide/SKILL.md`, 그 안의 `references/runtime-profile.md`를 실제로 읽을 수 있는지 확인하세요. 자동 스킬 목록 노출 여부는 CLI별로 별도 확인이 필요합니다. 목록에 보이지 않는 경우 관리 블록에 연결된 경로를 명시해 읽게 할 수 있으나, 이를 자동 발견 성공으로 기록하지 않습니다. 읽을 수 없다면 작업 배정 전에 설치·권한 상태를 확인하세요.
+
+## 5. Orca에서 첫 작업 요청
+
+설치 후 새 Orca 에이전트 세션을 열어 [첫 실습](../examples/task-list/README.md)을 진행합니다. **설정 레포와 실제 수정할 실습 프로젝트는 별개**입니다. [Orca 운영 안내](orca.md)의 시작 요청문으로 작업 대상·지침 인식·실행 가이드 준비 상태를 먼저 확인하세요.
+
+현재 문서에는 전체 워커 실행의 검증 결과가 없습니다. 준비 확인 → 배정 → 검증 → 리뷰 → 통합의 실제 수행 결과를 보고 운영 준비 완료를 판단합니다.
 
 ## 이미 ai 명령이 있다면
 
 기존 명령을 유지하며 정책만 설치할 수 있습니다.
 
 ```bash
-python3 manage.py apply --skip-ai --dry-run
-python3 manage.py apply --skip-ai
-python3 manage.py status --skip-ai
+python3 manage.py apply --agents claude --skip-ai --dry-run
+python3 manage.py apply --agents claude --skip-ai
+python3 manage.py status
 ```
 
-이 선택은 저장하지 않으므로 다음 apply/status에도 같은 옵션을 사용합니다. 옵션 없이 실행하면 기존 `ai`와 충돌할 때 중단합니다. 설치기에서 셸 함수·별칭은 삭제하지 않습니다. 같은 이름의 함수·별칭이 있다면 사용자가 정의를 확인하고 새 터미널에서 실행 파일이 선택되는지 점검해야 합니다.
+이 선택은 로컬 프로필에 저장되어 다음 apply/status에서도 유지됩니다. 처음 설치할 때 옵션을 생략하면 기존 `ai`와 충돌 시 중단합니다. 이미 이 가이드의 ai 링크가 있다면 `--skip-ai`는 그 링크를 제거하지 않습니다. 설치기에서 셸 함수·별칭은 삭제하지 않습니다. 같은 이름의 함수·별칭이 있다면 사용자가 정의를 확인하고 새 터미널에서 실행 파일이 선택되는지 점검해야 합니다.
 
 `.local/bin`은 일반 환경에서 PATH 앞에 추가됩니다. 활성 가상환경의 실행 경로가 PATH에 있으면 그 우선순위를 보존합니다. 이 처리는 `ai`뿐 아니라 `.local/bin`의 다른 명령 선택에도 영향을 줄 수 있습니다.
 
@@ -61,7 +149,7 @@ ai --help
 ai update
 ```
 
-원본 실사용 스크립트를 계승했습니다. PATH에 설치된 `claude`, `codex`, `agy` 실행 파일에 각각 `update` 인자를 전달합니다. 없는 도구는 건너뛰고 일부 실패 후에도 나머지를 계속 실행합니다. 성공은 0, 일부 실패 또는 설치 도구가 하나도 없으면 1, 잘못된 인자는 2로 종료합니다.
+원본의 일괄 업데이트 동작을 계승하고 선택한 도구만 호출하도록 확장했습니다. 로컬 프로필의 도구 순서대로 PATH에서 실행 파일을 찾아 `update` 인자를 전달합니다. 선택하지 않은 도구는 설치되어 있어도 호출하지 않습니다. 프로필이 없거나 잘못되면 실행을 멈춥니다. `ai`는 PATH에서 Python 3.9 이상을 찾아 설치기의 기능을 호출합니다. 없는 도구는 건너뛰고 일부 실패 후에도 나머지를 계속 실행합니다. 성공은 0, 일부 실패 또는 설치 도구가 하나도 없으면 1, 잘못된 인자는 2로 종료합니다.
 
 이 명령은 **실제 설치된 도구를 업데이트**합니다. 설치 방식이나 CLI 버전이 `update`를 지원하지 않으면 실패할 수 있으며 해당 도구의 설치 방식에 맞는 업데이트 절차를 따라야 합니다. 테스트에서는 가짜 CLI로 순서·실패 처리·종료 코드를 확인했고, 사용자 기기의 실제 도구 업데이트는 실행하지 않았습니다.
 
@@ -74,11 +162,11 @@ python3 manage.py apply
 python3 manage.py status
 ```
 
-미커밋 변경이나 분기가 있으면 먼저 내용을 대조하세요. 자동 reset·강제 덮어쓰기를 사용하지 않습니다. `--skip-ai`로 설치했다면 위 apply/status에도 옵션을 붙입니다. 링크된 지침·스크립트는 pull된 내용이 반영되고, 관리 블록 변경은 apply로 반영됩니다. 체크아웃을 이동하면 링크가 끊길 수 있으므로 이동 전에 해제하고 새 위치에서 설치하세요.
+미커밋 변경이나 분기가 있으면 먼저 내용을 대조하세요. 자동 reset·강제 덮어쓰기를 사용하지 않습니다. `--skip-ai` 선택은 저장된 프로필에서 재사용합니다. 링크된 지침·스크립트는 pull된 내용이 반영되고, 관리 블록 변경은 apply로 반영됩니다. 체크아웃을 이동하면 링크가 끊길 수 있으므로 이동 전에 해제하고 새 위치에서 설치하세요.
 
 ## 진단과 백업
 
-`status`는 파일 연결과 관리 블록을 검사합니다. `doctor`는 CLI 경로와 Codex·Claude의 저장된 모델 기본값만 읽습니다. Antigravity 모델 실행·계정 접근·실제 적용 설정은 검사하지 않습니다. 프로젝트별 Claude 기본값은 `doctor --project <프로젝트 경로>`로 확인할 수 있습니다. 진단 출력의 로컬 경로는 외부 공유 전에 확인하세요.
+`status`는 파일 연결과 관리 블록을 검사합니다. `doctor`는 선택한 CLI와 필수 Git·Orca·관리 ai의 경로를 확인하고 선택한 도구의 Codex·Claude 저장 기본값만 읽습니다. 선택하지 않은 도구는 DISABLED이며 진단 실패 원인이 아닙니다. 필요한 CLI가 없거나, PATH에서 먼저 찾은 `ai`가 이 체크아웃의 `bin/ai`가 아니면(다른 `ai`가 가리는 경우) 종료 코드 1입니다. Antigravity 모델 실행·계정 접근·실제 적용 설정은 검사하지 않습니다. 프로젝트별 Claude 기본값은 `doctor --project <프로젝트 경로>`로 확인할 수 있습니다. 진단 출력의 로컬 경로는 외부 공유 전에 확인하세요. 저장된 `service_tier`는 실제 세션 등급이 아닙니다. 재현 프로필의 Standard 목표와 실제 실행 기록을 별도로 대조하고 Fast 등급 상속 여부를 확인하세요.
 
 변경 전 원본은 `~/.agents/state/agent-orchestration-guide/backups/`에 보관합니다. `manifest.json`에 원래 경로와 백업 파일의 대응이 기록됩니다. 설치·해제 중 실패하면 이번 작업을 복구합니다. 백업에는 기존 개인 지침이 포함될 수 있으므로 공유하지 않습니다. 반복 설치로 변경이 없으면 새 백업을 만들지 않습니다.
 
@@ -101,4 +189,4 @@ python3 manage.py uninstall
 python3 -m unittest discover -s tests -v
 ```
 
-임시 홈에서 기존 지침 보존, 반복 설치, 충돌 거부, 설치·해제 실패 복구, 가상환경 PATH, 로컬 기록 제외와 진단 출력 제한을 검사합니다. `ai` 테스트는 가짜 CLI만 호출합니다. 실제 각 제품이 지침을 읽는지, 모델 접근이 되는지, 실제 업데이트가 성공하는지는 사용 환경에서 별도로 확인해야 합니다.
+임시 홈에서 기존 지침 보존, 반복 설치, 충돌 거부, 설치·해제 실패 복구, 가상환경 PATH, 로컬 기록 제외와 진단 출력 제한을 검사합니다. 단일 도구별 설치, 도구 선택 변경·복구, 허용 후보 선택·소진·계정 제한도 검사합니다. `ai` 테스트는 가짜 CLI만 호출합니다. 실제 각 제품이 지침을 읽는지, 모델 접근이 되는지, 실제 업데이트가 성공하는지는 사용 환경에서 별도로 확인해야 합니다.

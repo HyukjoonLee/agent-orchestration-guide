@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -28,15 +29,29 @@ class SettingsTests(unittest.TestCase):
         shutil.copy2(settings.ROOT / '.gitignore', self.root / '.gitignore')
         shutil.copytree(settings.ROOT / 'bin', self.root / 'bin')
 
+    def install(self, **kwargs):
+        return settings.install(self.home, self.root, agents=list(settings.AGENTS), coordinator='codex', **kwargs)
+
     def tearDown(self):
         self.temp.cleanup()
+
+    def fake_which(self, missing=None, ai=None):
+        """Resolve agent CLIs to fake paths and ai to the link this test installed."""
+        installed_ai = str(self.home / '.local/bin/ai') if ai is None else str(ai)
+        def which(name):
+            if name == missing:
+                return None
+            if name == 'ai':
+                return installed_ai
+            return '/fake/cli/' + name
+        return which
 
     def test_install_preserves_local_instructions_and_is_idempotent(self):
         path = self.home / '.claude/CLAUDE.md'
         path.parent.mkdir()
         original = b'# local company rules\r\nkeep these\r\n'
         path.write_bytes(original)
-        backup = settings.install(self.home, self.root)
+        backup = self.install()
         self.assertTrue(path.read_bytes().startswith(original))
         self.assertIn(str(self.home).encode(), path.read_bytes())
         self.assertTrue((self.home / '.agents/skills/agent-team-guide').is_symlink())
@@ -47,7 +62,7 @@ class SettingsTests(unittest.TestCase):
             self.assertIn(str(self.home / '.agents/instructions/agent-orchestration-guide.md'), text)
             self.assertIn(settings.PROJECT_RECORDS_RULE.rstrip(), text)
             self.assertNotIn('.agents/notes/', text)
-        self.assertIsNone(settings.install(self.home, self.root))
+        self.assertIsNone(self.install())
         manifest = json.loads((backup / 'manifest.json').read_text())
         old = next(e for e in manifest if e['path'] == str(path))
         self.assertEqual(Path(old['original']).read_bytes(), original)
@@ -56,17 +71,17 @@ class SettingsTests(unittest.TestCase):
         path = self.home / '.codex/AGENTS.override.md'
         path.parent.mkdir()
         path.write_text('custom override\n')
-        settings.install(self.home, self.root)
+        self.install()
         self.assertIn(settings.BEGIN, path.read_text())
 
     def test_shell_settings_are_preserved_and_path_block_is_idempotent(self):
         shell = self.home / '.zshrc'
         original = b'export LOCAL_SETTING=keep\r\n'
         shell.write_bytes(original)
-        backup = settings.install(self.home, self.root)
+        backup = self.install()
         self.assertTrue(shell.read_bytes().startswith(original))
         self.assertIn(settings.SHELL_FRAGMENT, shell.read_text())
-        self.assertIsNone(settings.install(self.home, self.root))
+        self.assertIsNone(self.install())
         self.assertEqual(shell.read_text().count(settings.SHELL_BEGIN), 1)
         entries = json.loads((backup / 'manifest.json').read_text())
         saved = next(e['original'] for e in entries if e['path'] == str(shell))
@@ -137,7 +152,7 @@ class SettingsTests(unittest.TestCase):
         command.parent.mkdir(parents=True)
         command.write_text('my existing command')
         with self.assertRaises(settings.SettingsError):
-            settings.install(self.home, self.root)
+            self.install()
         self.assertEqual(command.read_text(), 'my existing command')
         self.assertFalse((self.home / '.agents').exists())
 
@@ -146,12 +161,12 @@ class SettingsTests(unittest.TestCase):
         target.write_text('local settings')
         (self.home / '.zshrc').symlink_to(target)
         with self.assertRaises(settings.SettingsError):
-            settings.install(self.home, self.root)
+            self.install()
         self.assertEqual(target.read_text(), 'local settings')
         self.assertFalse((self.home / '.agents').exists())
 
     def test_dry_run_does_not_change_home(self):
-        settings.install(self.home, self.root, dry_run=True)
+        self.install( dry_run=True)
         self.assertEqual(list(self.home.iterdir()), [])
 
     def test_external_instruction_symlink_refused_before_changes(self):
@@ -161,7 +176,7 @@ class SettingsTests(unittest.TestCase):
         config.parent.mkdir()
         config.symlink_to(other)
         with self.assertRaises(settings.SettingsError):
-            settings.install(self.home, self.root)
+            self.install()
         self.assertEqual(other.read_text(), 'do not modify')
         self.assertFalse((self.home / '.agents').exists())
 
@@ -170,7 +185,7 @@ class SettingsTests(unittest.TestCase):
         path.parent.mkdir()
         path.write_text(settings.BEGIN)
         with self.assertRaises(settings.SettingsError):
-            settings.install(self.home, self.root)
+            self.install()
         self.assertFalse((self.home / '.agents').exists())
 
     def test_failed_write_rolls_back_originals_and_new_links(self):
@@ -187,7 +202,7 @@ class SettingsTests(unittest.TestCase):
 
         with patch.object(settings, 'atomic_write', side_effect=write):
             with self.assertRaises(OSError):
-                settings.install(self.home, self.root)
+                self.install()
         self.assertEqual(path.read_text(), 'original')
         self.assertFalse((self.home / '.codex/AGENTS.md').exists())
         self.assertFalse(original_skill.is_symlink())
@@ -201,7 +216,7 @@ class SettingsTests(unittest.TestCase):
         registry = settings.state_dir(self.home) / 'projects.json'
         registry.parent.mkdir(parents=True)
         registry.write_text('{old registry is deliberately unreadable JSON')
-        settings.install(self.home, self.root)
+        self.install()
         self.assertEqual(note.read_text(), 'project-local handoff')
         self.assertFalse(note.is_symlink())
         self.assertEqual(registry.read_text(), '{old registry is deliberately unreadable JSON')
@@ -224,7 +239,7 @@ class SettingsTests(unittest.TestCase):
                     notes.mkdir()
                 note = notes / 'SESSION_NOTES.md'
                 note.write_text('unmanaged local note')
-                settings.install(home, self.root)
+                settings.install(home, self.root, agents=list(settings.AGENTS), coordinator='codex')
                 self.assertEqual(note.read_text(), 'unmanaged local note')
                 self.assertEqual(notes.is_symlink(), linked)
 
@@ -244,7 +259,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_status_reports_missing_instruction_bridge(self):
         settings.git(self.root, 'init', '-b', 'main')
-        settings.install(self.home, self.root)
+        self.install()
         self.assertTrue(settings.status(self.home, self.root))
         (self.home / '.gemini/GEMINI.md').write_text('local rule without shared policy bridge')
         self.assertFalse(settings.status(self.home, self.root))
@@ -263,10 +278,12 @@ class SettingsTests(unittest.TestCase):
         (project / '.claude').mkdir(parents=True)
         (project / '.claude/settings.local.json').write_text(
             json.dumps({'model': 'sonnet', 'effortLevel': 'high'}))
+        self.install()
         before = {p: p.read_bytes() for p in self.base.rglob('*') if p.is_file()}
-        with patch('builtins.print') as output, patch.object(settings.shutil, 'which', return_value=None), \
+        with patch('builtins.print') as output, \
+                patch.object(settings.shutil, 'which', side_effect=self.fake_which()), \
                 patch.object(settings.subprocess, 'run') as run:
-            self.assertTrue(settings.doctor(self.home, project=project))
+            self.assertTrue(settings.doctor(self.home, project=project, root=self.root))
         text = '\n'.join(str(call.args[0]) for call in output.call_args_list)
         self.assertIn('gpt-6.1-sol', text)
         self.assertIn('sonnet', text)
@@ -280,6 +297,7 @@ class SettingsTests(unittest.TestCase):
         path = self.home / '.claude/settings.json'
         path.parent.mkdir()
         path.write_text('{"token": "do-not-print", invalid}')
+        self.install()
         with patch('builtins.print') as output:
             self.assertFalse(settings.doctor(self.home))
         text = '\n'.join(str(call.args[0]) for call in output.call_args_list)
@@ -297,6 +315,7 @@ class SettingsTests(unittest.TestCase):
         path = self.home / '.claude/settings.json'
         path.parent.mkdir()
         path.write_text(json.dumps({'model': {'token': 'do-not-print'}}))
+        self.install()
         with patch('builtins.print') as output:
             self.assertFalse(settings.doctor(self.home))
         text = '\n'.join(str(call.args[0]) for call in output.call_args_list)
@@ -309,7 +328,7 @@ class SettingsTests(unittest.TestCase):
         config.parent.mkdir()
         original = '<!-- BEGIN agent-settings -->\nprivate policy\n<!-- END agent-settings -->\n'
         config.write_text(original)
-        settings.install(self.home, self.root)
+        self.install()
         with config.open('a') as stream:
             stream.write('later user edit\n')
         settings.uninstall(self.home, self.root, dry_run=True)
@@ -325,14 +344,14 @@ class SettingsTests(unittest.TestCase):
         command = self.home / '.local/bin/ai'
         command.parent.mkdir(parents=True)
         command.write_text('existing ai')
-        settings.install(self.home, self.root, skip_ai=True)
+        self.install( skip_ai=True)
         settings.git(self.root, 'init', '-b', 'main')
         self.assertTrue(settings.status(self.home, self.root, skip_ai=True))
         settings.uninstall(self.home, self.root)
         self.assertEqual(command.read_text(), 'existing ai')
 
     def test_uninstall_failure_rolls_back_links_and_instructions(self):
-        settings.install(self.home, self.root)
+        self.install()
         config = self.home / '.claude/CLAUDE.md'
         before = config.read_bytes()
         real_write = settings.atomic_write
@@ -351,12 +370,12 @@ class SettingsTests(unittest.TestCase):
         policy.parent.mkdir(parents=True)
         policy.write_text('local policy')
         with self.assertRaises(settings.SettingsError):
-            settings.install(self.home, self.root)
+            self.install()
         self.assertEqual(policy.read_text(), 'local policy')
         self.assertFalse((self.home / '.local/bin/ai').exists())
 
     def test_other_checkout_cannot_remove_installed_blocks(self):
-        settings.install(self.home, self.root)
+        self.install()
         other = self.base / 'other-checkout'
         other.mkdir()
         config = self.home / '.codex/AGENTS.md'
@@ -365,6 +384,117 @@ class SettingsTests(unittest.TestCase):
             settings.uninstall(self.home, other)
         self.assertEqual(config.read_bytes(), before)
         self.assertEqual((self.home / '.local/bin/ai').resolve(), self.root / 'bin/ai')
+
+    def test_initial_install_requires_explicit_selection(self):
+        with self.assertRaises(settings.SettingsError):
+            settings.install(self.home, self.root)
+        self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_each_single_provider_installs_only_its_bridges(self):
+        for agent in settings.AGENTS:
+            with self.subTest(agent=agent):
+                home = self.home / agent
+                home.mkdir()
+                settings.install(home, self.root, agents=[agent])
+                profile = settings.load_profile(home)
+                self.assertEqual(profile['agents'], [agent])
+                for candidates in profile['roles'].values():
+                    self.assertEqual({target['agent'] for target in candidates}, {agent})
+                for other, bridge in settings.BRIDGES.items():
+                    self.assertEqual((home / bridge).exists(), other == agent)
+                self.assertEqual((home / '.claude/skills/agent-team-guide').exists(), agent == 'claude')
+                self.assertIsNone(settings.install(home, self.root))
+
+    def test_selection_change_removes_old_blocks_preserving_user_text(self):
+        self.install()
+        path = self.home / '.codex/AGENTS.md'
+        with path.open('a') as stream:
+            stream.write('keep my later instruction\n')
+        settings.install(self.home, self.root, agents=['claude'])
+        self.assertNotIn(settings.BEGIN, path.read_text())
+        self.assertIn('keep my later instruction', path.read_text())
+        self.assertNotIn(settings.BEGIN, (self.home / '.gemini/GEMINI.md').read_text())
+        settings.install(self.home, self.root, agents=['codex'])
+        self.assertFalse((self.home / '.claude/skills/agent-team-guide').exists())
+        self.assertEqual(settings.load_profile(self.home)['agents'], ['codex'])
+
+    def test_failed_selection_change_rolls_back_profile_and_bridges(self):
+        self.install()
+        before = settings.profile_path(self.home).read_bytes()
+        path = self.home / '.codex/AGENTS.md'
+        old = path.read_bytes()
+        real_write = settings.atomic_write
+        def fail(target, content, mode=0o600):
+            if target == path:
+                raise OSError('simulated migration failure')
+            return real_write(target, content, mode)
+        with patch.object(settings, 'atomic_write', side_effect=fail):
+            with self.assertRaises(OSError):
+                settings.install(self.home, self.root, agents=['claude'])
+        self.assertEqual(before, settings.profile_path(self.home).read_bytes())
+        self.assertEqual(old, path.read_bytes())
+
+    def test_skip_ai_and_fallback_choice_persist_on_reapply(self):
+        settings.install(self.home, self.root, agents=['claude'], skip_ai=True, allow_fallback=True)
+        self.assertIsNone(settings.install(self.home, self.root))
+        profile = settings.load_profile(self.home)
+        self.assertTrue(profile['skip_ai'])
+        self.assertEqual([target['model'] for target in profile['roles']['coordinator']],
+                         ['opus-5.5', 'sonnet-5.5'])
+        self.assertFalse((self.home / '.local/bin/ai').exists())
+
+    def test_disabled_invalid_settings_do_not_break_doctor(self):
+        settings.install(self.home, self.root, agents=['claude'])
+        path = self.home / '.codex/config.toml'
+        path.parent.mkdir()
+        path.write_text('model = invalid')
+        with patch.object(settings.shutil, 'which', side_effect=self.fake_which()):
+            self.assertTrue(settings.doctor(self.home, root=self.root))
+        with patch.object(settings.shutil, 'which', side_effect=self.fake_which(missing='claude')):
+            self.assertFalse(settings.doctor(self.home, root=self.root))
+
+    def test_route_fallback_is_opt_in_and_account_limit_blocks_all_models(self):
+        settings.install(self.home, self.root, agents=['claude'])
+        self.assertFalse(settings.route(self.home, 'coordinator', ['claude:opus-5.5']))
+        settings.install(self.home, self.root, agents=['claude'], allow_fallback=True)
+        with patch('builtins.print') as output:
+            self.assertTrue(settings.route(self.home, 'coordinator', ['claude:opus-5.5']))
+        result = json.loads(output.call_args.args[0])
+        self.assertEqual(result['target']['model'], 'sonnet-5.5')
+        self.assertTrue(result['handoff_required'])
+        self.assertTrue(result['important_decisions_require_review'])
+        self.assertFalse(result['launched'])
+        self.assertFalse(settings.route(self.home, 'coordinator', blocked_agents=['claude']))
+        self.assertFalse(settings.route(self.home, 'coordinator',
+                                       ['claude:opus-5.5', 'claude:sonnet-5.5']))
+
+    def test_route_never_enables_another_provider_or_unapproved_model(self):
+        settings.install(self.home, self.root, agents=['claude'], allow_fallback=True)
+        with self.assertRaises(settings.SettingsError):
+            settings.route(self.home, 'coordinator', blocked_agents=['codex'])
+        profile = settings.load_profile(self.home)
+        profile['roles']['review'].append({'agent': 'codex', 'model': 'sol', 'effort': 'high'})
+        settings.profile_path(self.home).write_text(json.dumps(profile))
+        with self.assertRaises(settings.SettingsError):
+            settings.route(self.home, 'review')
+
+    def test_mixed_profile_requires_coordinator_and_stays_within_selection(self):
+        with self.assertRaises(settings.SettingsError):
+            settings.make_profile(['codex', 'claude'])
+        with self.assertRaises(settings.SettingsError):
+            settings.make_profile(['claude'], coordinator='codex')
+        profile = settings.make_profile(['codex', 'claude'], coordinator='claude')
+        self.assertEqual(profile['roles']['coordinator'][0]['model'], 'opus-5.5')
+        self.assertEqual(profile['roles']['review'][0]['agent'], 'codex')
+        self.assertNotIn('antigravity', json.dumps(profile))
+
+    def test_fable_opt_in_has_ordered_fallback_and_uninstall_removes_profile(self):
+        settings.install(self.home, self.root, agents=['claude'], coordinator_model='fable-5.2', allow_fallback=True)
+        profile = settings.load_profile(self.home)
+        self.assertEqual([target['model'] for target in profile['roles']['coordinator']],
+                         ['fable-5.2', 'opus-5.5', 'sonnet-5.5'])
+        settings.uninstall(self.home, self.root)
+        self.assertFalse(settings.profile_path(self.home).exists())
 
     def test_symlink_lock_is_refused(self):
         target = self.base / 'external-lock'
@@ -376,6 +506,160 @@ class SettingsTests(unittest.TestCase):
             with settings.locked(self.home):
                 self.fail('must reject symlink lock')
         self.assertEqual(target.read_text(), 'untouched')
+
+    def snapshot(self, base):
+        files = {}
+        for path in sorted(base.rglob('*')):
+            if path.is_symlink():
+                files[path] = ('link', str(path.readlink()))
+            elif path.is_file() and os.access(path, os.R_OK):
+                files[path] = ('file', path.read_bytes())
+        return files
+
+    def make_unreadable(self, path):
+        path.chmod(0o000)
+        def restore():
+            if path.exists():
+                path.chmod(0o600)
+        self.addCleanup(restore)
+
+    def test_codex_only_install_and_uninstall_ignore_unselected_claude_paths(self):
+        external = self.base / 'external-claude'
+        external.mkdir()
+        (external / 'CLAUDE.md').write_text(settings.BEGIN + '\nexternal rule\n')
+        cases = {
+            'unmanaged-skill-directory-and-unreadable-instruction': None,
+            'symbolic-link-directory': external,
+            'incomplete-marker': None,
+        }
+        for name, link_target in cases.items():
+            with self.subTest(case=name):
+                home = self.home / name
+                home.mkdir()
+                claude = home / '.claude'
+                if link_target is not None:
+                    claude.symlink_to(link_target, target_is_directory=True)
+                else:
+                    claude.mkdir()
+                if name.startswith('unmanaged'):
+                    skill = claude / 'skills/agent-team-guide'
+                    skill.mkdir(parents=True)
+                    (skill / 'SKILL.md').write_text('my own skill')
+                    instruction = claude / 'CLAUDE.md'
+                    instruction.write_text('private unreadable rule')
+                    self.make_unreadable(instruction)
+                if name == 'incomplete-marker':
+                    (claude / 'CLAUDE.md').write_text('mine\n' + settings.BEGIN + '\n')
+                outside = self.snapshot(external)
+                before = self.snapshot(claude) if link_target is None else {}
+                settings.install(home, self.root, agents=['codex'])
+                self.assertIn(settings.BEGIN, (home / '.codex/AGENTS.md').read_text())
+                settings.uninstall(home, self.root)
+                self.assertNotIn(settings.BEGIN, (home / '.codex/AGENTS.md').read_text())
+                self.assertFalse((home / '.agents/skills/agent-team-guide').exists())
+                self.assertFalse(settings.profile_path(home).exists())
+                self.assertEqual(outside, self.snapshot(external))
+                if link_target is None:
+                    self.assertEqual(before, self.snapshot(claude))
+                else:
+                    self.assertTrue(claude.is_symlink())
+
+    def test_changed_previously_managed_paths_are_refused_not_ignored(self):
+        external = self.base / 'external-rule.md'
+        external.write_text('external')
+        def link(path):
+            path.unlink()
+            path.symlink_to(external)
+        def directory(path):
+            path.unlink()
+            path.mkdir()
+        def incomplete(path):
+            path.write_text(path.read_text().replace(settings.END, ''))
+        def replaced_skill(path):
+            skill = path.parent / 'skills/agent-team-guide'
+            skill.unlink()
+            skill.mkdir()
+        for name, change in [('symbolic-link', link), ('directory', directory),
+                             ('incomplete-marker', incomplete), ('replaced-skill', replaced_skill)]:
+            with self.subTest(change=name):
+                home = self.home / name
+                home.mkdir()
+                settings.install(home, self.root, agents=list(settings.AGENTS), coordinator='codex')
+                change(home / '.claude/CLAUDE.md')
+                before = self.snapshot(home)
+                with self.assertRaises(settings.SettingsError):
+                    settings.install(home, self.root, agents=['codex'])
+                with self.assertRaises(settings.SettingsError):
+                    settings.uninstall(home, self.root)
+                self.assertEqual(before, self.snapshot(home))
+                self.assertEqual(external.read_text(), 'external')
+
+    def test_legacy_install_without_profile_cleans_deselected_tools(self):
+        self.install()
+        settings.profile_path(self.home).unlink()
+        self.assertEqual(settings.installed_agents(self.home, self.root), list(settings.AGENTS))
+        claude = self.home / '.claude/CLAUDE.md'
+        with claude.open('a') as stream:
+            stream.write('keep my rule\n')
+        settings.install(self.home, self.root, agents=['codex'])
+        self.assertEqual(settings.load_profile(self.home)['agents'], ['codex'])
+        self.assertNotIn(settings.BEGIN, claude.read_text())
+        self.assertIn('keep my rule', claude.read_text())
+        self.assertNotIn(settings.BEGIN, (self.home / '.gemini/GEMINI.md').read_text())
+        self.assertFalse((self.home / '.claude/skills/agent-team-guide').exists())
+        self.assertIn(settings.BEGIN, (self.home / '.codex/AGENTS.md').read_text())
+
+    def test_other_checkout_cannot_take_over_or_clean_installation(self):
+        other = self.base / 'other-checkout'
+        for name in ('skills', 'instructions', 'bin'):
+            shutil.copytree(self.root / name, other / name)
+        for legacy in (False, True):
+            with self.subTest(legacy=legacy):
+                home = self.home / ('legacy' if legacy else 'profile')
+                home.mkdir()
+                settings.install(home, self.root, agents=list(settings.AGENTS), coordinator='codex')
+                if legacy:
+                    settings.profile_path(home).unlink()
+                    self.assertEqual(settings.installed_agents(home, other), [])
+                before = self.snapshot(home)
+                with self.assertRaises(settings.SettingsError):
+                    settings.install(home, other, agents=['codex'])
+                with self.assertRaises(settings.SettingsError):
+                    settings.uninstall(home, other)
+                self.assertEqual(before, self.snapshot(home))
+
+    def test_route_with_unrelated_restriction_needs_no_handoff(self):
+        settings.install(self.home, self.root, agents=['claude', 'codex'], coordinator='claude',
+                         allow_fallback=True)
+        with patch('builtins.print') as output:
+            self.assertTrue(settings.route(self.home, 'review', ['claude:opus-5.5']))
+        result = json.loads(output.call_args.args[0])
+        self.assertEqual(result['target']['agent'], 'codex')
+        self.assertFalse(result['fallback'])
+        self.assertFalse(result['handoff_required'])
+        self.assertFalse(result['important_decisions_require_review'])
+
+    def test_design_prefers_codex_sol_over_antigravity(self):
+        profile = settings.make_profile(['codex', 'antigravity'], coordinator='codex')
+        self.assertEqual(profile['roles']['design'],
+                         [{'agent': 'codex', 'model': 'sol', 'effort': 'high'}])
+        profile = settings.make_profile(['antigravity', 'codex', 'claude'], coordinator='codex')
+        self.assertEqual(profile['roles']['design'][0]['agent'], 'claude')
+
+    def test_doctor_detects_shadowing_ai_command(self):
+        self.install()
+        shadow = self.base / 'other-bin/ai'
+        shadow.parent.mkdir()
+        shadow.write_text('#!/bin/sh\n')
+        with patch('builtins.print') as output, \
+                patch.object(settings.shutil, 'which', side_effect=self.fake_which(ai=shadow)):
+            self.assertFalse(settings.doctor(self.home, root=self.root))
+        text = '\n'.join(str(call.args[0]) for call in output.call_args_list)
+        self.assertIn('MISMATCH', text)
+        settings.install(self.home, self.root, agents=list(settings.AGENTS), coordinator='codex',
+                         skip_ai=True)
+        with patch.object(settings.shutil, 'which', side_effect=self.fake_which(ai=shadow)):
+            self.assertTrue(settings.doctor(self.home, root=self.root))
 
 if __name__ == '__main__':
     unittest.main()

@@ -1,0 +1,96 @@
+# 설치·점검·업데이트·해제
+
+현재 지원 범위는 **macOS + zsh + Python 3.9 이상**입니다. Python 패치 버전을 강제하거나 시스템 Python을 교체하지 않습니다. Git도 필요합니다. Windows·Linux 설치는 검증하지 않았습니다.
+
+clone은 파일을 내려받는 단계입니다. `apply`를 실행해야 지침·스킬·명령이 연결됩니다. 이 설치는 에이전트 CLI·Orca 설치, 로그인, 모델 접근 권한, 실행 중인 세션 이전을 대신하지 않습니다.
+
+## 설치
+
+GitHub에서 이 저장소의 Code 메뉴 주소로 clone한 뒤 저장소 폴더에서 실행하세요. 비공개 상태라면 저장소 접근 권한이 필요합니다.
+
+```bash
+python3 --version
+python3 manage.py apply --dry-run
+python3 manage.py apply
+python3 manage.py status
+python3 manage.py doctor
+```
+
+`python3`가 3.9 미만이면 설치된 `python3.12` 같은 지원 버전으로 위 명령을 실행합니다. `--dry-run`은 예정된 파일 작업을 출력하고 홈을 수정하지 않습니다. 설치 후 새 터미널을 열고 새 에이전트 세션에서 지침을 읽게 하세요. 진행 중인 세션에 자동 반영됐다고 가정하지 않습니다.
+
+| 설치 대상 | 연결되는 원본 또는 동작 |
+|---|---|
+| `~/.agents/instructions/agent-orchestration-guide.md` | `instructions/common.md` |
+| `~/.agents/skills/agent-team-guide/` | `skills/agent-team-guide/` |
+| `~/.claude/skills/agent-team-guide/` | 같은 스킬 원본 |
+| `~/.local/bin/ai` | `bin/ai` |
+| `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` | 가이드 참조 관리 블록 추가 |
+| 비어 있지 않은 `~/.codex/AGENTS.override.md` | 같은 참조 블록 추가 |
+| `~/.zshrc` | `.local/bin` PATH 관리 블록 추가 |
+
+관리 블록 이름은 `agent-orchestration-guide`입니다. 기존 `agent-settings` 블록·공통 정책 경로는 대체하지 않습니다. 함께 설치하면 두 지침이 읽힐 수 있으므로 모델 배정 등 서로 다른 기준은 현재 사용자·프로젝트 지침에 맞게 선택하세요.
+
+기존 비관리 파일과 다른 대상을 가리키는 링크를 덮어쓰지 않습니다. 지침·셸 파일 자체가 심볼릭 링크인 경우에도 자동 수정하지 않습니다. 설치가 멈추면 표시된 경로를 확인하고 기존 구성을 보존한 채 배치 방법을 정하세요.
+
+## 이미 ai 명령이 있다면
+
+기존 명령을 유지하며 정책만 설치할 수 있습니다.
+
+```bash
+python3 manage.py apply --skip-ai --dry-run
+python3 manage.py apply --skip-ai
+python3 manage.py status --skip-ai
+```
+
+이 선택은 저장하지 않으므로 다음 apply/status에도 같은 옵션을 사용합니다. 옵션 없이 실행하면 기존 `ai`와 충돌할 때 중단합니다. 설치기에서 셸 함수·별칭은 삭제하지 않습니다. 같은 이름의 함수·별칭이 있다면 사용자가 정의를 확인하고 새 터미널에서 실행 파일이 선택되는지 점검해야 합니다.
+
+`.local/bin`은 일반 환경에서 PATH 앞에 추가됩니다. 활성 가상환경의 실행 경로가 PATH에 있으면 그 우선순위를 보존합니다. 이 처리는 `ai`뿐 아니라 `.local/bin`의 다른 명령 선택에도 영향을 줄 수 있습니다.
+
+## ai update
+
+```bash
+ai --help
+ai update
+```
+
+원본 실사용 스크립트를 계승했습니다. PATH에 설치된 `claude`, `codex`, `agy` 실행 파일에 각각 `update` 인자를 전달합니다. 없는 도구는 건너뛰고 일부 실패 후에도 나머지를 계속 실행합니다. 성공은 0, 일부 실패 또는 설치 도구가 하나도 없으면 1, 잘못된 인자는 2로 종료합니다.
+
+이 명령은 **실제 설치된 도구를 업데이트**합니다. 설치 방식이나 CLI 버전이 `update`를 지원하지 않으면 실패할 수 있으며 해당 도구의 설치 방식에 맞는 업데이트 절차를 따라야 합니다. 테스트에서는 가짜 CLI로 순서·실패 처리·종료 코드를 확인했고, 사용자 기기의 실제 도구 업데이트는 실행하지 않았습니다.
+
+## 가이드 자체 업데이트
+
+```bash
+git status --short --branch
+git pull --ff-only
+python3 manage.py apply
+python3 manage.py status
+```
+
+미커밋 변경이나 분기가 있으면 먼저 내용을 대조하세요. 자동 reset·강제 덮어쓰기를 사용하지 않습니다. `--skip-ai`로 설치했다면 위 apply/status에도 옵션을 붙입니다. 링크된 지침·스크립트는 pull된 내용이 반영되고, 관리 블록 변경은 apply로 반영됩니다. 체크아웃을 이동하면 링크가 끊길 수 있으므로 이동 전에 해제하고 새 위치에서 설치하세요.
+
+## 진단과 백업
+
+`status`는 파일 연결과 관리 블록을 검사합니다. `doctor`는 CLI 경로와 Codex·Claude의 저장된 모델 기본값만 읽습니다. Antigravity 모델 실행·계정 접근·실제 적용 설정은 검사하지 않습니다. 프로젝트별 Claude 기본값은 `doctor --project <프로젝트 경로>`로 확인할 수 있습니다. 진단 출력의 로컬 경로는 외부 공유 전에 확인하세요.
+
+변경 전 원본은 `~/.agents/state/agent-orchestration-guide/backups/`에 보관합니다. `manifest.json`에 원래 경로와 백업 파일의 대응이 기록됩니다. 설치·해제 중 실패하면 이번 작업을 복구합니다. 백업에는 기존 개인 지침이 포함될 수 있으므로 공유하지 않습니다. 반복 설치로 변경이 없으면 새 백업을 만들지 않습니다.
+
+## 해제
+
+원래 체크아웃 위치에서 실행합니다.
+
+```bash
+python3 manage.py uninstall --dry-run
+python3 manage.py uninstall
+```
+
+이 체크아웃을 가리키는 관리 링크와 가이드 이름의 관리 블록만 제거합니다. 다른 정책 경로가 이미 존재하면 다른 설치의 연결을 지우지 않도록 해제를 중단합니다. 다른 `ai` 명령은 보존하며, 지침 파일의 블록 밖에 나중에 추가한 내용도 유지합니다. 관리 블록 안에서 직접 편집한 내용은 함께 제거되므로 필요한 부분은 먼저 보존하세요.
+
+해제는 과거 백업 전체를 덮어써 복원하지 않습니다. 빈 지침 파일·빈 디렉터리와 로컬 백업은 남을 수 있습니다. 설치한 CLI·인증·프로젝트 파일도 삭제하지 않습니다. 새 터미널·세션을 열어 적용 상태를 확인하세요.
+
+## 검증 범위
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
+임시 홈에서 기존 지침 보존, 반복 설치, 충돌 거부, 설치·해제 실패 복구, 가상환경 PATH, 로컬 기록 제외와 진단 출력 제한을 검사합니다. `ai` 테스트는 가짜 CLI만 호출합니다. 실제 각 제품이 지침을 읽는지, 모델 접근이 되는지, 실제 업데이트가 성공하는지는 사용 환경에서 별도로 확인해야 합니다.

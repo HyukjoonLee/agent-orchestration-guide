@@ -1,0 +1,45 @@
+#!/bin/zsh -f
+
+update_agents() {
+  local tool
+  local -a completed failed skipped
+  local index=0
+
+  for tool in claude codex agy; do
+    (( index += 1 ))
+    if ! command -v "$tool" >/dev/null 2>&1; then
+      skipped+=("$tool")
+      printf '\n- [%d/3] %s 없음, 건너뜀\n' "$index" "$tool"
+      continue
+    fi
+
+    printf '\n▶ [%d/3] %s 업데이트 중...\n' "$index" "$tool"
+    if command "$tool" update; then
+      completed+=("$tool")
+      printf '✓ [%d/3] %s 업데이트 완료\n' "$index" "$tool"
+    else
+      failed+=("$tool")
+      printf '✗ [%d/3] %s 업데이트 실패\n' "$index" "$tool" >&2
+    fi
+  done
+
+  printf '\n요약: %d개 완료, %d개 실패, %d개 건너뜀\n' \
+    "${#completed[@]}" "${#failed[@]}" "${#skipped[@]}"
+  if (( ${#failed[@]} > 0 )); then
+    printf '실패: %s\n' "${(j:, :)failed}" >&2
+    return 1
+  fi
+  if (( ${#completed[@]} == 0 )); then
+    printf '업데이트할 CLI가 없습니다.\n' >&2
+    return 1
+  fi
+}
+
+if (( $# == 1 )) && [[ "$1" == update ]]; then
+  update_agents
+elif (( $# == 1 )) && [[ "$1" == --help || "$1" == -h ]]; then
+  printf 'Usage: ai update\n'
+else
+  printf 'Usage: ai update\n' >&2
+  exit 2
+fi

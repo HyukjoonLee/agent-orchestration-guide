@@ -9,3 +9,10 @@ DISCUSSION.md
 .DS_Store
 __pycache__/
 .venv/
+
+notes/
+projects/
+contexts/
+backups/
+*.db
+*.pyc

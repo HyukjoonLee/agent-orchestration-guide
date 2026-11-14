@@ -34,7 +34,7 @@ ai route --role coordinator --blocked-model claude:opus-5.5
 ai route --role coordinator --blocked-agent claude
 ```
 
-역할은 coordinator(조율), implementation(일반 구현), design(어려운 구현·설계), review(독립 리뷰), analysis(조사·분석)입니다. Claude 단독에서 일반 구현은 Sonnet, 설계·리뷰·분석은 Opus를 사용합니다. `handoff_required`는 대체 후보가 선택됐을 때만 true입니다. 다른 모델의 제한을 함께 전달해도 해당 역할의 첫 후보가 그대로 선택되면 인계가 필요하지 않습니다.
+역할은 coordinator(조율), implementation(일반 구현), design(어려운 구현·설계), review(독립 리뷰), analysis(조사·분석)입니다. Claude 단독에서 일반 구현은 Sonnet, 설계·리뷰·분석은 Opus를 사용합니다. 혼합 구성에서는 Antigravity를 선택했다면 일반 구현에 Hydrogen, Claude Code를 선택했다면 어려운 구현·설계에 Opus를 먼저 등록합니다. `handoff_required`는 대체 후보가 선택됐을 때만 true입니다. 다른 모델의 제한을 함께 전달해도 해당 역할의 첫 후보가 그대로 선택되면 인계가 필요하지 않습니다.
 
 이 명령들은 조회·후보 계산만 합니다. 마지막 명령은 Claude 계정 전체가 제한된 경우이며 Claude만 선택했다면 target 없이 action=wait와 종료 코드 1을 반환합니다. 선택 가능한 후보는 종료 코드 0입니다. 모델별 제한은 `--blocked-model`, 계정 전체 제한·범위를 모르는 제한은 `--blocked-agent`로 전달합니다. 여러 제한은 옵션을 반복해 누적합니다. 다음 호출에도 확인된 제한 전체를 전달해야 하며 route 자체는 제한을 저장하거나 초기화 시각을 감시하지 않습니다.
 

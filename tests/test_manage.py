@@ -488,6 +488,18 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(profile['roles']['review'][0]['agent'], 'codex')
         self.assertNotIn('antigravity', json.dumps(profile))
 
+    def test_mixed_profile_prefers_hydrogen_for_routine_and_opus_for_design(self):
+        profile = settings.make_profile(['codex', 'claude', 'antigravity'], coordinator='codex')
+        implementation = profile['roles']['implementation'][0]
+        design = profile['roles']['design'][0]
+        self.assertEqual((implementation['agent'], implementation['model']), ('antigravity', 'hydrogen'))
+        self.assertEqual((design['agent'], design['model']), ('claude', 'opus-5.5'))
+        claude_only = settings.make_profile(['claude'])
+        self.assertEqual(claude_only['roles']['implementation'][0]['model'], 'sonnet-5.5')
+        codex_and_claude = settings.make_profile(['codex', 'claude'], coordinator='codex')
+        self.assertEqual(codex_and_claude['roles']['implementation'][0]['model'], 'sonnet-5.5')
+        self.assertEqual(codex_and_claude['roles']['design'][0]['model'], 'opus-5.5')
+
     def test_fable_opt_in_has_ordered_fallback_and_uninstall_removes_profile(self):
         settings.install(self.home, self.root, agents=['claude'], coordinator_model='fable-5.2', allow_fallback=True)
         profile = settings.load_profile(self.home)

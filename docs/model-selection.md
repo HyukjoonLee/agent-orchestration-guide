@@ -1,5 +1,7 @@
 # 역할별 모델 선택
 
+**Orca가 설치된 환경에서 사용할 에이전트 도구와 모델을 고르는 문서입니다.** 기본 운영 예시는 Orca 안의 Codex 코디네이터이며, 워커는 작업에 맞춰 Codex·Claude Code·Antigravity를 배정합니다. 아래 단일 도구 구성도 Orca 안에서 사용하는 대안입니다. Orca 자체를 생략하는 구성은 이번 기본 지원 범위가 아닙니다.
+
 에이전트의 **역할**, 추론을 수행하는 **모델**, 파일·터미널 등 **실행 도구**를 따로 고르세요. 같은 모델도 제공되는 도구·권한·입력 자료에 따라 결과가 달라집니다. 이 문서는 모델 순위표가 아니라 배정과 검증 방법을 제안합니다.
 
 ## 먼저 확인할 것
@@ -26,7 +28,7 @@ OpenAI는 모델 선택에서 정확도, 지연, 비용의 균형을 다룹니�
 
 ## 도구와 모델을 구분하기
 
-Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이고, GPT·Claude·Gemini는 그 환경에서 선택하는 모델 계열입니다. Orca는 여러 작업 공간과 에이전트 실행을 조율하는 데 사용할 수 있습니다. 도구 선택과 모델 선택을 한 항목으로 뭉뚱그리지 마세요.
+Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이고, GPT·Claude·Gemini는 그 환경에서 선택하는 모델 계열입니다. 이 가이드에서는 Orca가 여러 작업 공간과 에이전트 실행을 조율하는 기본 환경입니다. 도구 선택과 모델 선택을 한 항목으로 뭉뚱그리지 마세요.
 
 공식 문서 확인일: **2026-11-14**. 아래는 공급사의 설명을 간추린 후보 안내입니다. 설치된 도구와 계정에서 실제 제공되는 모델·옵션은 다시 확인해야 합니다.
 
@@ -59,9 +61,9 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 
 | 사용 가능한 환경 | 코디네이터 | 구현 | 독립 리뷰 |
 |---|---|---|---|
-| Claude Code만 | 사람 또는 Opus/Sonnet | Sonnet, 어려우면 Opus | 구현에 참여하지 않은 별도 Claude 세션 |
-| Codex만 | 사람 또는 Astra/Sol | Sol 또는 범위가 좁다면 제공되는 가벼운 후보 | 별도 Codex 세션 |
-| Antigravity만 | 사람 또는 제공되는 Argon/Carbon | Hydrogen 또는 복잡도에 맞는 후보 | 별도 Antigravity 세션 |
+| Claude Code만 | Opus/Sonnet | Sonnet, 어려우면 Opus | 구현에 참여하지 않은 별도 Claude 세션 |
+| Codex만 | Astra/Sol | Sol 또는 범위가 좁다면 제공되는 가벼운 후보 | 별도 Codex 세션 |
+| Antigravity만 | 제공되는 Argon/Carbon | Hydrogen 또는 복잡도에 맞는 후보 | 별도 Antigravity 세션 |
 | Codex + Claude Code | Codex의 판단 모델 | Claude Code의 구현 모델 | 별도 Codex 또는 Claude 세션 |
 | 세 도구 모두 | 요구 해석에 적합한 도구·모델 | 작업별 Claude Code·Codex·Antigravity | 구현에서 독립된 적합한 담당 |
 

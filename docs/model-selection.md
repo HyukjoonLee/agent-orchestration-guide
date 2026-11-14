@@ -39,14 +39,14 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 | 실행 환경 | 모델 후보와 공식 설명 요약 | 교육용 배정에 활용할 방향 |
 |---|---|---|
 | Codex | GPT-6 Astra: 어려운 판단과 복잡한 결과물. GPT-6.1 Sol: 복잡한 기술 작업에서 성능·비용 균형. Luna: 범위가 명확한 수정·추출 | Astra를 코디네이터 후보, Sol을 복잡한 구현·독립 리뷰 후보, Luna를 좁은 작업 후보로 평가 |
-| Claude Code | Opus 5.5: 장기 에이전트 코딩·지식 작업. Sonnet 5.5: 속도·지능 균형. Haiku 5.5: 분류·추출·라우팅. Fable 5.2: 어려운 추론·장기 작업 | Sonnet을 일반 구현, Opus를 복잡한 구현·판단, Haiku를 정형 작업, Fable을 난도 높은 문제의 후보로 평가 |
-| Antigravity | Gemini 4 Hydrogen: 일상 코딩·유지보수. Gemini 4 Argon: 복잡한 시스템·깊은 추론이 필요한 작업 | Hydrogen을 조사·재현·일반 구현, Argon을 복잡한 분석·설계의 후보로 평가 |
+| Claude Code | Opus 5.5: 장기 에이전트 코딩·지식 작업. Sonnet 5.5: 속도·지능 균형. Haiku 5.5: 분류·추출·라우팅. Fable 5.2: 어려운 추론·장기 작업 | Opus를 새 고난도 구현·설계의 우선 후보, Sonnet을 일반 구현 후보, Haiku를 정형 작업, Fable을 난도 높은 문제의 후보로 평가 |
+| Antigravity | Gemini 4 Hydrogen: 일상 코딩·유지보수. Gemini 4 Argon: 복잡한 시스템·깊은 추론이 필요한 작업 | Hydrogen을 조사·재현·새 일반 구현의 우선 후보, Argon을 필요한 쟁점에 한정한 복잡한 분석·설계 후보로 평가 |
 
 이 표의 Luna·Haiku와 재현 프로필의 Terra, effort low·xhigh는 현재 `profile` 검증기가 지원하지 않는 확장 설명입니다. 로컬 허용 목록에 넣을 수 없고 `route`도 반환하지 않습니다. Fable·Argon·Astra도 해당 역할의 profile 후보에 없으면 사용자가 명시적으로 선택하기 전에 호출하지 않습니다. 기준은 [실사용 재현 기본 프로필](../skills/agent-team-guide/references/runtime-profile.md)을 따릅니다.
 
 근거: [OpenAI 모델 선택](https://developers.openai.com/api/docs/guides/model-selection), [Claude 모델 개요](https://platform.claude.com/docs/en/models/overview), [Antigravity 모델 안내](https://antigravity.google/docs/models). 오른쪽 배정은 이 가이드의 제안이며 공급사 간 성능 비교 결과나 공식 역할 지정이 아닙니다. API에서 설명하는 모델이 현재 CLI에서도 그대로 제공된다는 뜻은 아닙니다.
 
-이 가이드의 Antigravity 구성은 실제 사용 환경을 기준으로 **Hydrogen을 일반 작업, Argon을 상위 판단·복잡한 분석 후보**로 사용합니다. 이는 모든 계정에 적용되는 보편적인 최상위 모델 선언이 아닙니다. 사용 경험이 없고 기준 환경의 제공 목록에도 없는 모델은 재현용 후보에 포함하지 않습니다. 새 사용자는 자신의 계정에서 두 모델의 접근 여부를 확인하세요.
+이 가이드의 Antigravity 구성은 실제 사용 환경을 기준으로 **Hydrogen을 일반 작업, Argon을 상위 판단·복잡한 분석 후보**로 사용합니다. 이는 모든 계정에 적용되는 보편적인 최상위 모델 선언이 아닙니다. Argon은 전용 사용량 제약을 고려해 필요한 쟁점에 한정하며 항상 Hydrogen보다 낫다고 단정하지 않습니다. 사용 경험이 없고 기준 환경의 제공 목록에도 없는 모델은 재현용 후보에 포함하지 않습니다. 새 사용자는 자신의 계정에서 두 모델의 접근 여부를 확인하세요.
 
 ## 여러 도구를 함께 쓰는 구성 예시
 
@@ -54,12 +54,14 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 
 | 역할 | 시작 후보 | 대안과 선택 이유 |
 |---|---|---|
-| 코디네이터 | Codex · GPT-6 Astra | Claude Code를 코디네이터로 선택하면 Opus 5.5 · high가 기본값. 요구 해석·결과 통합의 실제 품질로 선택 |
-| 일반 구현 | Claude Code · Sonnet 5.5 또는 Antigravity · Hydrogen | 완료 기준, 기존 담당의 맥락, 도구 접근, 사용량을 보고 선택 |
-| 어려운 구현 | Claude Code · Opus 5.5 또는 Codex · GPT-6.1 Sol | 설계·계약이 복잡하면 구현 담당 자체에 충분한 능력 배정 |
+| 코디네이터 | Codex · GPT-6 Astra | Claude Code를 코디네이터로 선택하면 Opus 5.5 · high가 기본값. 계획·지식 통합이 중요한 새 복합 작업에서는 Opus 5.5 · high를 시험 후보로 검토할 수 있으나 기존 코디네이터를 자동 전환하지 않음. 요구 해석·결과 통합의 실제 품질로 선택 |
+| 일반 구현 | Antigravity · Gemini 4 Hydrogen · high | 기존 담당 맥락이 없는 새 작업에 우선. 기존 Claude 담당 맥락·Claude 도구 필요성·실제 제한이나 성과가 있으면 Claude Code · Sonnet 5.5 · medium이 정식 대안 |
+| 어려운 구현 | Claude Code · Opus 5.5 · high | 기존 담당 맥락이 없는 새 고난도 작업에 우선. Codex · GPT-6.1 Sol은 기존 맥락·확인된 성과·도구 적합성·사용량에 따라 처음부터 선택할 수 있는 주요 후보이며, 진행 중인 적절한 Sol 작업을 우선순위 변경만으로 교체하지 않음 |
 | 독립 리뷰 | Codex · GPT-6.1 Sol의 별도 세션 | Claude Code Opus나 Antigravity Argon 등의 독립 세션도 후보. 구현 참여 여부와 검토 근거가 중요 |
 | 조사·실패 재현 | Antigravity · Gemini 4 Hydrogen | 읽기 전용 자료 탐색·재현을 분리. 어려운 원인 분석은 Argon 또는 Opus/Sol 등으로 재평가 |
 | 정형 변환·추출 | 제공되는 Luna 또는 Haiku | 작은 범위와 명확한 검증이 있을 때 평가; 핵심 판단을 맡기기 위한 기본값은 아님. 현재 profile 검증기가 지원하지 않는 확장 설명 |
+
+Opus·Hydrogen 우선은 실사용 운영에서 정한 시작값이며 모든 작업에서 다른 후보보다 우수하다는 실측 결과가 아닙니다. 공개 벤치마크 점수는 평가 조건·실행 도구·effort가 서로 달라 이 구성의 성능 근거로 직접 옮기지 않습니다.
 
 예를 들어 Codex 코디네이터가 요구를 정리하고, Antigravity 담당이 버그를 재현한 뒤, Claude Code 담당이 수정하고, 별도 Codex 세션이 리뷰할 수 있습니다. 재현 결과가 수정의 선행 조건이면 순차로 진행합니다. 독립적인 문서 조사는 구현과 병렬로 진행할 수 있습니다.
 

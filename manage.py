@@ -131,7 +131,8 @@ def make_profile(agents, coordinator=None, coordinator_model=None, allow_fallbac
     primary = coordinator_model or defaults[coordinator]
     if primary not in MODELS[coordinator]:
         raise SettingsError('Unsupported coordinator policy model')
-    implementation = next(agent for agent in ('claude', 'antigravity', 'codex') if agent in enabled)
+    # Routine work prefers Hydrogen; hard design work prefers Opus. Sonnet and Sol stay same-role alternatives.
+    implementation = next(agent for agent in ('antigravity', 'claude', 'codex') if agent in enabled)
     reviewer = next(agent for agent in ('codex', 'claude', 'antigravity') if agent in enabled)
     analyst = next(agent for agent in ('antigravity', 'claude', 'codex') if agent in enabled)
     designer = next(agent for agent in ('claude', 'codex', 'antigravity') if agent in enabled)

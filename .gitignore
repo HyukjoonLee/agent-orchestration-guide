@@ -1,0 +1,11 @@
+# 로컬 작업과 인증정보
+.agent/
+SESSION_NOTES.md
+DISCUSSION.md
+.env
+.env.*
+*.local.*
+*.log
+.DS_Store
+__pycache__/
+.venv/

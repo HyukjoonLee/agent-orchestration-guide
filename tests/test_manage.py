@@ -565,8 +565,9 @@ class SettingsTests(unittest.TestCase):
         saved['version'] = 2
         path.write_text(json.dumps(saved))
         before = path.read_bytes()
-        with self.assertRaises(settings.SettingsError):
+        with self.assertRaises(settings.SettingsError) as refused:
             settings.install(self.home, self.root, agents=['claude'])
+        self.assertIn('Profile version 2 is not supported', str(refused.exception))
         with self.assertRaises(settings.SettingsError):
             settings.uninstall(self.home, self.root)
         self.assertEqual(path.read_bytes(), before)

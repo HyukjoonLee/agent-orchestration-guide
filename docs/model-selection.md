@@ -41,7 +41,7 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 | 도구 | 계열 | 최신 버전 확인 방법(확인일 기준) |
 |---|---|---|
 | Codex | Astra, Sol, Terra, Luna | `codex debug models`의 공개 항목(`visibility = list`, Codex CLI 0.172.0에서 확인). 확인일 기준 GPT-6.2 Astra·Sol |
-| Claude Code | Opus, Sonnet, Haiku, Fable | 실행 환경의 공급 경로·계정에 제공된 버전별 모델을 [모델 설정 안내](https://code.claude.com/docs/en/model-config)와 대조. 별칭(`opus`, `sonnet`, `haiku`, `fable`)은 공급 경로에 따라 다른 버전을 가리킬 수 있어(예: Claude 앱 게이트웨이의 `fable`은 Fable 5) 참고로만 사용. 확인일 기준 Opus·Sonnet·Haiku 5.5, Fable 5.2 |
+| Claude Code | Opus, Sonnet, Haiku, Fable | 실행 환경의 공급 경로·계정에 제공된 버전별 모델을 [모델 설정 안내](https://code.claude.com/docs/en/model-config)와 대조. 별칭(`opus`, `sonnet`, `haiku`, `fable`)은 공급 경로에 따라 다른 버전을 가리킬 수 있어(예: 별칭 재정의(`ANTHROPIC_DEFAULT_FABLE_MODEL`)가 없는 Claude 앱 게이트웨이에서는 `fable`이 Fable 5를 가리킴) 참고로만 사용. 확인일 기준 Opus·Sonnet·Haiku 5.5, Fable 5.2 |
 | Antigravity | Hydrogen, Neon, Carbon | `agy models`의 현재 계정별 목록. 확인일 기준 Gemini 4 세대 |
 
 - 사용자가 버전을 지정하면 그 지정을 우선합니다. 진행 중인 세션은 기존 모델을 이어갑니다.

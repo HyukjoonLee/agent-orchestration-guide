@@ -97,8 +97,11 @@ def profile_path(home):
 
 
 def validate_profile(profile, allow_retired=False):
-    if (not isinstance(profile, dict) or type(profile.get('version')) is not int
-            or profile['version'] != 1
+    version = profile.get('version') if isinstance(profile, dict) else None
+    if type(version) is int and version != 1:
+        raise SettingsError('Profile version ' + str(version) + ' is not supported by this guide version; '
+                            'use a compatible guide checkout. The profile was not changed')
+    if (not isinstance(profile, dict) or type(version) is not int
             or set(profile) != {'version', 'agents', 'skip_ai', 'roles'}):
         raise SettingsError('Unsupported local profile; run apply --agents ...')
     enabled = profile.get('agents')

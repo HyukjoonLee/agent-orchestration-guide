@@ -41,12 +41,14 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 | 도구 | 계열 | 최신 버전 확인 방법(확인일 기준) |
 |---|---|---|
 | Codex | Astra, Sol, Terra, Luna | `codex debug models`의 공개 항목(`visibility = list`, Codex CLI 0.172.0에서 확인). 확인일 기준 GPT-6.2 Astra·Sol |
-| Claude Code | Opus, Sonnet, Haiku, Fable | Claude Code의 모델 별칭(`opus`, `sonnet`, `haiku`, `fable`)과 [모델 설정 안내](https://code.claude.com/docs/en/model-config). 확인일 기준 Opus·Sonnet·Haiku 5.5, Fable 5.2 |
+| Claude Code | Opus, Sonnet, Haiku, Fable | 실행 환경의 공급 경로·계정에 제공된 버전별 모델을 [모델 설정 안내](https://code.claude.com/docs/en/model-config)와 대조. 별칭(`opus`, `sonnet`, `haiku`, `fable`)은 공급 경로에 따라 다른 버전을 가리킬 수 있어(예: Claude 앱 게이트웨이의 `fable`은 Fable 5) 참고로만 사용. 확인일 기준 Opus·Sonnet·Haiku 5.5, Fable 5.2 |
 | Antigravity | Hydrogen, Neon, Carbon | `agy models`의 현재 계정별 목록. 확인일 기준 Gemini 4 세대 |
 
 - 사용자가 버전을 지정하면 그 지정을 우선합니다. 진행 중인 세션은 기존 모델을 이어갑니다.
 - 미리보기·숨김 모델은 고르지 않습니다. 지정한 계열이나 effort를 쓸 수 없으면 대안을 알립니다.
-- 새 버전을 처음 배정할 때는 실제 ID를 알립니다. 모델을 비교하는 관찰에서는 버전이 섞이지 않도록 실제 ID를 함께 기록합니다.
+- 목록에 보인다는 것만으로 정식 제공 여부가 분명하지 않으면 공급사의 모델 안내나 출시 공지를 대조합니다.
+- 새 버전을 처음 배정할 때는 실제 ID를 알립니다. 모델을 비교할 때는 시작할 때 계열별 모델 ID를 고정하고 실제 실행 ID를 기록합니다. 버전 변경이나 공급사 대체가 생긴 결과는 별도 비교로 집계합니다.
+- 가이드의 `--coordinator-model` 같은 설정 인자는 계열만 저장합니다(예: `opus-5.5`를 넣어도 `opus`로 저장). 특정 버전을 고정하려면 실제 실행할 때 그 도구의 모델 지정 방법으로 ID를 명시합니다.
 
 | 실행 환경 | 모델 후보와 공식 설명 요약 | 교육용 배정에 활용할 방향 |
 |---|---|---|
@@ -84,7 +86,7 @@ Opus·Neon·Hydrogen 배정은 실사용 운영에서 정한 시작값이며 모
 
 Claude Code와 Antigravity를 모두 쓰고 두 모델을 실제 작업으로 비교해 보고 싶다면, 사용자가 이 방식을 선택했을 때만 다음 순서로 배정할 수 있습니다. 기본 프로필은 이 방식을 켜지 않습니다.
 
-시작 전에 사용자가 이번 비교의 후보(Claude Code Opus · high, Antigravity Neon · high)와 다음 후보(Sol · high)의 사용 여부를 정합니다. 기본 design에 없는 후보는 사용자가 허용한 범위에서만 씁니다.
+시작 전에 사용자가 이번 작업에 허용할 모델을 정합니다. 비교 후보는 Claude Code Opus · high와 Antigravity Neon · high이고, 다음 후보 Sol · high를 쓸지도 함께 정합니다. 아래 순서는 이렇게 허용한 모델 안에서만 진행합니다.
 
 1. 같은 작업의 설계·구현·수정을 맡은 기존 담당자가 이어갈 수 있으면 그 담당을 우선합니다. 조사·재현만 맡은 세션은 구현 담당으로 보지 않습니다.
 2. 대규모 마이그레이션이나 여러 시스템의 계약이 얽힌 설계처럼 처음부터 최고난도인 작업은 사용자가 고른 상위 모델(예: Fable)을 먼저 검토합니다.
@@ -92,7 +94,7 @@ Claude Code와 Antigravity를 모두 쓰고 두 모델을 실제 작업으로 �
 4. 둘 다 남으면 코디네이터가 판단으로 고르지 않고 `python3 -c "import random; print(random.choice(['opus', 'neon']))"`처럼 실제 난수 결과를 씁니다. 하나만 남으면 그쪽을 배정합니다.
 5. 둘 다 제외되면, Codex가 `profile.json`의 agents에 있고 사용자가 Sol을 다음 후보로 허용했으며 같은 점검(모델 제공·필수 도구·한도)을 통과할 때만 Sol · high를 배정합니다. 그렇지 않으면 배정을 보류하고 사용자에게 알립니다. 한도 부족으로 대체할 때 대안의 한도 여유를 확인할 수 없어도 그 상태를 알리고 보류합니다.
 
-후보를 제외했으면 이유를 한 줄로 알립니다. 이 배정은 profile의 design 후보 밖이므로 [허용 목록의 변경 권한](../skills/agent-team-guide/references/runtime-profile.md) 규칙에 따라 사용자가 선택한 범위에서만 씁니다.
+후보를 제외했으면 이유를 한 줄로 알립니다. 기본 profile의 design에 이미 있는 모델(Claude Code를 선택했다면 Opus)은 그대로 쓸 수 있습니다. design 후보 밖인 모델(Neon, Sol 등)은 [허용 목록의 변경 권한](../skills/agent-team-guide/references/runtime-profile.md) 규칙에 따라 사용자가 허용한 범위에서만 씁니다.
 
 예를 들어 Codex 코디네이터가 요구를 정리하고, Antigravity 담당이 버그를 재현한 뒤, Claude Code 담당이 수정하고, 별도 Codex 세션이 리뷰할 수 있습니다. 재현 결과가 수정의 선행 조건이면 순차로 진행합니다. 독립적인 문서 조사는 구현과 병렬로 진행할 수 있습니다.
 

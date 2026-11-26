@@ -72,6 +72,8 @@ RETIRED_MODELS = {'antigravity': ('argon',)}
 
 
 def family_name(agent, model):
+    if not isinstance(agent, str) or not isinstance(model, str):
+        return model
     return LEGACY_MODEL_NAMES.get(agent, {}).get(model, model)
 
 
@@ -94,7 +96,7 @@ def profile_path(home):
     return state_dir(home) / 'profile.json'
 
 
-def validate_profile(profile):
+def validate_profile(profile, allow_retired=False):
     if (not isinstance(profile, dict) or type(profile.get('version')) is not int
             or profile['version'] != 1
             or set(profile) != {'version', 'agents', 'skip_ai', 'roles'}):
@@ -117,12 +119,14 @@ def validate_profile(profile):
             if not isinstance(target, dict) or set(target) != {'agent', 'model', 'effort'}:
                 raise SettingsError('Invalid role candidate: ' + role)
             agent, model, effort = target['agent'], target['model'], target['effort']
-            if model in RETIRED_MODELS.get(agent, ()):
+            has_valid_types = all(isinstance(value, str) for value in (agent, model, effort))
+            if not has_valid_types or agent not in enabled or effort not in ('medium', 'high'):
+                raise SettingsError('Candidate must use an enabled agent and supported policy model')
+            is_retired = model in RETIRED_MODELS.get(agent, ())
+            if is_retired and not allow_retired:
                 raise SettingsError('Retired policy model ' + agent + ':' + model
                                     + '; rebuild the profile with apply --agents ...')
-            if (not isinstance(agent, str) or agent not in enabled
-                    or not isinstance(model, str) or model not in MODELS[agent]
-                    or not isinstance(effort, str) or effort not in ('medium', 'high')):
+            if not is_retired and model not in MODELS[agent]:
                 raise SettingsError('Candidate must use an enabled agent and supported policy model')
             key = (agent, model)
             if key in seen:
@@ -188,18 +192,12 @@ def make_profile(agents, coordinator=None, coordinator_model=None, allow_fallbac
 
 
 def recorded_agents(path):
-    """Read only the saved tool selection, so a profile with retired models can be rebuilt."""
+    """Read the saved tool selection; known retired models are allowed so apply --agents can rebuild."""
     try:
-        data = json.loads(path.read_text())
+        saved = json.loads(path.read_text())
     except (ValueError, UnicodeError):
         raise SettingsError('Invalid local profile JSON; contents omitted')
-    agents = data.get('agents') if isinstance(data, dict) else None
-    is_valid_selection = (isinstance(agents, list) and agents
-                          and all(isinstance(agent, str) and agent in AGENTS for agent in agents)
-                          and len(set(agents)) == len(agents))
-    if not is_valid_selection:
-        raise SettingsError('Profile agents must be a nonempty unique selection')
-    return agents
+    return validate_profile(upgrade_legacy_names(saved), allow_retired=True)['agents']
 
 
 def installed_agents(home, root):

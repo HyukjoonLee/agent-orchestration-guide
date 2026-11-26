@@ -26,7 +26,7 @@
 
 `--allow-fallback`을 지정하면 첫 후보 뒤에 같은 도구의 대체 후보만 추가한다: Fable 5.2 → Opus 5.5 → Sonnet 5.5, Opus 5.5 → Sonnet 5.5, Astra → Sol, Neon → Hydrogen. 코디네이터 대체 후보의 effort는 high다.
 
-표와 profile의 모델 이름(astra, sol, opus, sonnet, fable, hydrogen, neon)은 세 도구 모두 모델 계열이다. 표의 버전은 확인일 기준 최신 버전 표기다. 사용자가 버전을 지정하지 않으면 실행할 환경의 모델 목록에서 같은 계열의 정식 버전 중 가장 최신 버전을 고르고, 표의 effort 지원을 확인해 실제 ID를 전달한다. Codex CLI는 `codex debug models`의 공개 항목(`visibility = list`, Codex CLI 0.172.0에서 확인), Claude Code는 모델 별칭과 모델 설정 안내, Antigravity는 `agy models`로 확인한다. 사용자의 버전 지정을 우선하고, 진행 중인 세션은 기존 모델을 이어가며, 미리보기·숨김 모델은 고르지 않는다. 새 버전을 처음 배정할 때는 실제 ID를 알린다. 예전 profile의 `opus-5.5`, `sonnet-5.5`, `fable-5.2`는 각각 `opus`, `sonnet`, `fable`로 읽으며 인자 없는 `apply`가 새 이름으로 다시 저장한다.
+표와 profile의 모델 이름(astra, sol, opus, sonnet, fable, hydrogen, neon)은 세 도구 모두 모델 계열이다. 표의 버전은 확인일 기준 최신 버전 표기다. 사용자가 버전을 지정하지 않으면 실행할 환경의 모델 목록에서 같은 계열의 정식 버전 중 가장 최신 버전을 고르고, 표의 effort 지원을 확인해 실제 ID를 전달한다. Codex CLI는 `codex debug models`의 공개 항목(`visibility = list`, Codex CLI 0.172.0에서 확인), Claude Code는 실행 환경의 공급 경로와 계정에 제공된 버전별 모델을 확인하고 모델 설정 안내와 대조해 ID를 정한다. 별칭(`opus`, `sonnet`, `haiku`, `fable`)은 공급 경로·CLI 버전·설정에 따라 다른 버전을 가리킬 수 있으므로(예: Claude 앱 게이트웨이의 `fable`은 Fable 5) 후보를 찾는 참고로만 쓴다. Antigravity는 `agy models`로 확인한다. 목록에 보인다는 것만으로 정식 제공 여부가 분명하지 않으면 공급사의 모델 안내나 출시 공지를 대조한다. 사용자의 버전 지정을 우선하고, 진행 중인 세션은 기존 모델을 이어가며, 미리보기·숨김 모델은 고르지 않는다. 새 버전을 처음 배정할 때는 실제 ID를 알린다. 모델 비교에 넣을 배정은 시작할 때 계열별 모델 ID를 고정하고 실제 실행 ID를 기록하며, 버전 변경이나 공급사 대체가 생긴 결과는 별도로 집계한다. `--coordinator-model` 등 설정 인자는 계열만 저장하므로 특정 버전 고정은 실행할 때 그 도구의 모델 지정으로 한다. 예전 profile의 `opus-5.5`, `sonnet-5.5`, `fable-5.2`는 각각 `opus`, `sonnet`, `fable`로 읽으며 인자 없는 `apply`가 새 이름으로 다시 저장한다.
 
 같은 모델의 effort도 사용자 지시 없이 바꾸지 않는다. 작은 후속 리뷰 diff나 지연이 문제인 Hydrogen 작업을 medium으로 낮추는 것은 사용자가 지정한 경우에만 한다.
 
@@ -98,7 +98,7 @@ Orca 작업을 다른 내장 subagent 실행으로 대체하고 같은 작업이
 
 역할 배정은 `ai route --role coordinator|implementation|design|review|analysis` 중 해당 역할로 허용 후보를 계산한다. 어려운 구현·설계는 design, 일반 구현은 implementation을 사용한다. 반환 결과의 `handoff_required`는 첫 후보가 아닌 대체 후보가 선택됐을 때만 true다. 관계없는 제한을 함께 전달해도 해당 역할의 첫 후보가 남아 있으면 인계가 필요하지 않다. `ai`를 설치하지 않았다면 가이드 체크아웃의 `python3 manage.py route`를 같은 인자로 사용한다. 반환 모델명은 정책 식별자이며 실행 ID가 아니다. 현재 실행 가이드·모델 목록에서 실제 ID를 확인한다. 후보가 없으면 기다리며 승인되지 않은 모델·공급자나 유료 경로를 추가하지 않는다.
 
-한도 오류가 확인되면 모델별 제한은 `--blocked-model claude:opus`, 계정 전체 제한은 `--blocked-agent claude`처럼 전달한다. 범위가 불명확하면 해당 도구 전체를 차단한다. Antigravity의 Hydrogen·Neon은 같은 Gemini 한도를 쓰므로, 그 한도가 소진됐다면 `--blocked-model antigravity:neon`이 아니라 `--blocked-agent antigravity`로 전달한다. 모델만 차단하면 route가 같은 한도의 Hydrogen을 반환한다. 한 작업에서 확인된 모든 제한을 누적해서 전달하며, 초기화·접근 회복의 근거 없이 차단을 지우지 않는다. route는 상태를 저장하거나 사용량을 조회하지 않는다. 단순 도구·인증 오류를 한도 소진으로 분류하지 않는다.
+한도 오류가 확인되면 모델별 제한은 `--blocked-model claude:opus`, 계정 전체 제한은 `--blocked-agent claude`처럼 전달한다. 범위가 불명확하면 해당 도구 전체를 차단한다. Antigravity의 Hydrogen·Neon은 같은 Gemini 한도를 쓰므로, 그 한도가 소진됐다면 `--blocked-model antigravity:neon`이 아니라 `--blocked-agent antigravity`로 전달한다. 모델만 차단하면 Hydrogen이 그 역할의 다음 후보로 등록돼 있을 때 route가 같은 한도의 Hydrogen을 반환한다. 한 작업에서 확인된 모든 제한을 누적해서 전달하며, 초기화·접근 회복의 근거 없이 차단을 지우지 않는다. route는 상태를 저장하거나 사용량을 조회하지 않는다. 단순 도구·인증 오류를 한도 소진으로 분류하지 않는다.
 
 사전 허용 후보가 반환되면 전환 사실·모델·이유를 알린다. 이전 워커의 Task/Dispatch 상태와 편집 종료를 Orca에서 확인한 후에만 현재 복구 가이드에 따라 같은 작업을 재배정한다. 무응답·타임아웃만으로 새 워커를 시작하지 않는다. 회로 차단·사람의 승인 게이트를 우회하지 않는다.
 

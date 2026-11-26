@@ -532,12 +532,45 @@ class SettingsTests(unittest.TestCase):
         loaded = settings.load_profile(self.home)
         self.assertEqual(loaded['roles']['coordinator'][0]['model'], 'opus')
         self.assertEqual(loaded['roles']['implementation'][0]['model'], 'sonnet')
-        self.assertTrue(settings.route(self.home, 'coordinator', blocked_models=['claude:opus-5.5']))
+        self.assertEqual(self.routed_model('coordinator', ['claude:opus-5.5']), 'sonnet')
         settings.install(self.home, self.root)
         self.assertNotIn('opus-5.5', path.read_text())
         profile = settings.make_profile(['claude'], coordinator_model='fable-5.2', allow_fallback=True)
         self.assertEqual([target['model'] for target in profile['roles']['coordinator']],
                          ['fable', 'opus', 'sonnet'])
+
+    def routed_model(self, role, blocked_models):
+        with patch('builtins.print') as output:
+            self.assertTrue(settings.route(self.home, role, blocked_models=blocked_models))
+        return json.loads(output.call_args.args[0])['target']['model']
+
+    def test_malformed_candidate_types_raise_settings_error(self):
+        settings.install(self.home, self.root, agents=['claude'])
+        path = settings.profile_path(self.home)
+        original = json.loads(path.read_text())
+        for field, value in (('model', ['opus']), ('agent', {'name': 'claude'}), ('effort', 1)):
+            with self.subTest(field=field):
+                broken = json.loads(json.dumps(original))
+                broken['roles']['coordinator'][0][field] = value
+                path.write_text(json.dumps(broken))
+                with self.assertRaises(settings.SettingsError):
+                    settings.load_profile(self.home)
+                with self.assertRaises(settings.SettingsError):
+                    settings.install(self.home, self.root)
+
+    def test_unsupported_profile_version_is_preserved(self):
+        settings.install(self.home, self.root, agents=['claude'])
+        path = settings.profile_path(self.home)
+        saved = json.loads(path.read_text())
+        saved['version'] = 2
+        path.write_text(json.dumps(saved))
+        before = path.read_bytes()
+        with self.assertRaises(settings.SettingsError):
+            settings.install(self.home, self.root, agents=['claude'])
+        with self.assertRaises(settings.SettingsError):
+            settings.uninstall(self.home, self.root)
+        self.assertEqual(path.read_bytes(), before)
+        self.assertTrue((self.home / '.agents/skills/agent-team-guide').is_symlink())
 
     def write_retired_argon_profile(self, home):
         settings.install(home, self.root, agents=['antigravity'])
@@ -563,7 +596,7 @@ class SettingsTests(unittest.TestCase):
         rebuilt = settings.load_profile(self.home)
         self.assertEqual([target['model'] for target in rebuilt['roles']['coordinator']],
                          ['neon', 'hydrogen'])
-        self.assertTrue(settings.route(self.home, 'coordinator', blocked_models=['antigravity:neon']))
+        self.assertEqual(self.routed_model('coordinator', ['antigravity:neon']), 'hydrogen')
 
         other_home = self.base / 'retired-uninstall'
         other_home.mkdir()

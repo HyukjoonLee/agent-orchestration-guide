@@ -103,7 +103,8 @@ def validate_profile(profile, allow_retired=False):
                             'use a compatible guide checkout. The profile was not changed')
     if (not isinstance(profile, dict) or type(version) is not int
             or set(profile) != {'version', 'agents', 'skip_ai', 'roles'}):
-        raise SettingsError('Unsupported local profile; run apply --agents ...')
+        raise SettingsError('Unsupported local profile format; contents omitted. Check the file or restore it '
+                            'from the local backup, or move it aside and run apply --agents ...')
     enabled = profile.get('agents')
     if (not isinstance(enabled, list) or not enabled
             or any(not isinstance(agent, str) or agent not in AGENTS for agent in enabled)

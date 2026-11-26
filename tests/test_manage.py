@@ -568,6 +568,12 @@ class SettingsTests(unittest.TestCase):
         with self.assertRaises(settings.SettingsError) as refused:
             settings.install(self.home, self.root, agents=['claude'])
         self.assertIn('Profile version 2 is not supported', str(refused.exception))
+        del saved['version']
+        path.write_text(json.dumps(saved))
+        with self.assertRaises(settings.SettingsError) as malformed:
+            settings.install(self.home, self.root, agents=['claude'])
+        self.assertIn('Unsupported local profile format', str(malformed.exception))
+        path.write_bytes(before)
         with self.assertRaises(settings.SettingsError):
             settings.uninstall(self.home, self.root)
         self.assertEqual(path.read_bytes(), before)

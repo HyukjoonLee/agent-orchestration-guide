@@ -6,7 +6,7 @@ AI 에이전트에게 일을 맡기고, 코디네이터가 작업과 결과를 �
 
 ## 설치해서 사용하기
 
-먼저 **[Orca 공식 다운로드](https://orca.dev/download)** 또는 [공식 설치 안내](https://orca.dev/docs/install)로 Orca를 설치하세요. CLI 등록 → 에이전트 CLI 설치·로그인 → Orca 실행 스킬 설치는 [처음 설치하는 순서](docs/setup.md)에 정리했습니다. 코디네이터는 사용하는 도구에 맞게 선택합니다. Codex는 Astra · high, Claude Code는 Opus 5.5 · high가 기본값입니다. 혼합 운영 예시는 작업별 Claude Code·Codex·Antigravity 워커를 조합하며, 실제 배정은 사용자가 허용한 도구로 제한합니다. 세 CLI를 모두 준비할 필요는 없지만 사용할 역할의 도구·모델 접근은 확인해야 합니다. 현재 버전의 `orca-cli`·`orchestration` 실행 가이드가 사용 가능한지도 확인하세요.
+먼저 **[Orca 공식 다운로드](https://orca.dev/download)** 또는 [공식 설치 안내](https://orca.dev/docs/install)로 Orca를 설치하세요. CLI 등록 → 에이전트 CLI 설치·로그인 → Orca 실행 스킬 설치는 [처음 설치하는 순서](docs/setup.md)에 정리했습니다. 코디네이터는 사용하는 도구에 맞게 선택합니다. Codex는 Astra · high, Claude Code는 Opus(확인일 기준 5.5) · high가 기본값입니다. 모델 이름은 계열을 뜻하며 실제 버전은 [역할별 모델 선택](docs/model-selection.md)의 계열 규칙으로 정합니다. 혼합 운영 예시는 작업별 Claude Code·Codex·Antigravity 워커를 조합하며, 실제 배정은 사용자가 허용한 도구로 제한합니다. 세 CLI를 모두 준비할 필요는 없지만 사용할 역할의 도구·모델 접근은 확인해야 합니다. 현재 버전의 `orca-cli`·`orchestration` 실행 가이드가 사용 가능한지도 확인하세요.
 
 위 준비를 마친 뒤 macOS·zsh·Python 3.9+ 환경에서 clone한 폴더로 이동해 실행합니다. **clone만으로 설정이 적용되지는 않습니다.**
 

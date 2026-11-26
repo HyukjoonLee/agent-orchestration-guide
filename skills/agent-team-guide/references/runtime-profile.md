@@ -37,7 +37,7 @@
 | Fable 5.2 (`claude`), Gemini 4 Neon (`antigravity`) | 지원 | `--coordinator-model`로 지정한 코디네이터에만 등록된다. 다른 역할의 상향 후보로는 기본 등록되지 않는다 |
 | Astra (`codex`) | 지원 | Codex 코디네이터의 기본값이다. 다른 역할에는 기본 등록되지 않는다 |
 | Terra, Luna, Haiku, Gemini 4 Carbon | 미지원 | profile에 넣을 수 없고 route가 반환하지 않는 확장 설명이다. Carbon은 미해결 쟁점의 상향 후보로 사용자가 지정할 때만 쓴다 |
-| Gemini 4 Argon, Gemini 3.8 Flash | 제거 | 2026-11-30 Antigravity 제거 예정이라 배정하지 않는다. 기존 profile에 `argon`이 있으면 검증기가 거부하므로 `apply --agents ...`로 다시 생성한다 |
+| Gemini 4 Argon, Gemini 3.8 Flash | 제거 | 2026-11-30 Antigravity 제거 예정이라 배정하지 않는다. 기존 profile에 `argon`이 있으면 검증기가 거부하므로 `apply --agents ...`로 다시 생성한다. Neon 코디네이터는 `--coordinator-model neon`, 대체는 `--allow-fallback`, 기존 `ai` 유지는 `--skip-ai`, 혼합 구성은 `--coordinator`를 다시 지정하며 먼저 `--dry-run`으로 확인한다 |
 | effort low, xhigh | 미지원 | 검증기는 medium과 high만 허용한다. 확장 설명이다 |
 
 Fable·Neon·Astra·Carbon으로의 상향은 해당 역할의 profile 후보에 없으면 사용자가 그 역할·모델을 명시적으로 선택하기 전에 호출하지 않는다. 상향이 필요하다고 판단하면 필요한 판단·이유·사용량 영향을 알리고 사용자 선택을 기다린다. 사용자가 선택하면 그 지시 범위에서만 사용한다. 이후에도 계속 쓰려면 사용자 지시에 따라 profile을 갱신한다. 이 갱신은 검증기가 지원하는 Fable·Neon·Astra에만 해당하며, Carbon은 profile에 넣을 수 없으므로 매번 사용자가 지정한 범위에서만 쓴다.

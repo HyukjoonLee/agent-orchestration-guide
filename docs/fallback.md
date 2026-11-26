@@ -1,6 +1,6 @@
 # 사용량 제한과 모델 인계
 
-기본 코디네이터는 Codex 선택 시 Astra high, Claude Code 선택 시 Opus 5.5 high입니다. Antigravity 단독은 Hydrogen high로 시작하되 코디네이터 적합성을 실습으로 확인합니다. Antigravity 코디네이터로 Neon을 고를 수 있지만 Hydrogen과 같은 한도를 쓰므로 워커 작업량과 함께 판단합니다.
+기본 코디네이터는 Codex 선택 시 Astra high, Claude Code 선택 시 Opus high입니다(확인일 기준 Opus 5.5). Antigravity 단독은 Hydrogen high로 시작하되 코디네이터 적합성을 실습으로 확인합니다. Antigravity 코디네이터로 Neon을 고를 수 있지만 Hydrogen과 같은 한도를 쓰므로 워커 작업량과 함께 판단합니다.
 
 ## 대체 후보를 미리 허용하기
 

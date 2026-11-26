@@ -64,7 +64,7 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 
 - Neon·Carbon은 유료 Google AI Pro(적격 기기 체험 포함)·Ultra·Enterprise에서 제공되며 Free·Plus·일반 Pro 체험에서는 쓸 수 없습니다(확인일 기준).
 - Hydrogen·Neon·Carbon은 하나의 Gemini 한도를 같이 씁니다. Neon·Carbon을 쓰면 Hydrogen 일상 작업의 여유도 줄어듭니다.
-- Gemini 4 Argon, Gemini 3.8 Flash, GPT-OSS 120B는 2026-11-30 Antigravity에서 제거될 예정입니다. 이 가이드는 Argon을 쓰던 자리를 Neon으로 바꿨습니다. 기존 로컬 프로필에 `argon`이 있으면 `apply --agents ...`로 다시 생성하세요.
+- Gemini 4 Argon, Gemini 3.8 Flash, GPT-OSS 120B는 2026-11-30 Antigravity에서 제거될 예정입니다. 이 가이드는 Argon을 쓰던 자리를 Neon으로 바꿨습니다. 기존 로컬 프로필에 `argon`이 있으면 `apply --agents ...`로 다시 생성하세요. Antigravity만 쓰고 Neon 코디네이터와 Hydrogen 대체를 원한다면 `python3 manage.py apply --agents antigravity --coordinator-model neon --allow-fallback --dry-run`으로 확인한 뒤 `--dry-run` 없이 실행합니다. 기존 `ai`를 유지하던 설치라면 `--skip-ai`를, 여러 도구를 쓰면 `--coordinator`를 함께 지정해야 합니다. 다시 생성할 때 유지할 옵션은 [처음 설치하는 순서의 도구 선택과 변경](setup.md#도구-선택과-변경)을 확인하세요.
 - Antigravity는 모델을 지정하지 않으면 플랜과 이전 선택에 따라 다른 모델로 시작합니다(Neon을 제공하는 플랜에서 이전에 모델을 선택하지 않았다면 새 대화의 기본값은 Neon). 워커에는 항상 모델 ID를 명시합니다.
 
 ## 여러 도구를 함께 쓰는 구성 예시

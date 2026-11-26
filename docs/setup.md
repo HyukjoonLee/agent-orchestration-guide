@@ -36,7 +36,7 @@ orca --version
 | 도구 | 공식 설치·시작 안내 | 이 가이드에서의 용도 |
 |---|---|---|
 | Codex | [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) | Astra 코디네이터, 구현 또는 독립 리뷰 |
-| Claude Code | [설치 안내](https://code.claude.com/docs/en/setup) | Opus 5.5 코디네이터, 구현·설계·리뷰 |
+| Claude Code | [설치 안내](https://code.claude.com/docs/en/setup) | Opus 코디네이터, 구현·설계·리뷰 |
 | Antigravity | [시작 안내](https://antigravity.google/docs/getting-started) | CLI `agy`를 통한 조사·재현·구현 후보 |
 
 사용할 도구만 공식 절차에 따라 설치하고 각 계정으로 로그인합니다. 설치 위치·지원 모델·요금제는 제품별로 확인합니다. Orca 설치나 이 레포 설치가 다른 제품의 인증을 대신하지 않습니다. `ai update`도 최초 설치·로그인 명령은 아닙니다.
@@ -116,7 +116,7 @@ python3 manage.py profile
 
 선택에서 제외한 도구의 이 가이드 관리 블록·소유한 Claude 스킬 링크를 제거하고 개인 지침은 보존합니다. CLI 자체나 인증은 삭제하지 않습니다. 변경 후 새 세션을 열고 `status`를 확인하세요. 이미 실행 중인 세션이나 워커는 자동 종료·재설정하지 않습니다.
 
-`--allow-fallback`을 추가하면 명시된 동일 도구 내 대체 순서를 허용합니다. 기본은 대체 없이 대기입니다. Claude 코디네이터는 Opus 5.5 → Sonnet 5.5, Codex는 Astra → Sol이며, Antigravity 기본 Hydrogen에는 추가 대체 모델을 등록하지 않습니다. 세부 조건과 선택적 Fable 구성은 [전환·인계](fallback.md)를 참고하세요.
+`--allow-fallback`을 추가하면 명시된 동일 도구 내 대체 순서를 허용합니다. 기본은 대체 없이 대기입니다. Claude 코디네이터는 Opus → Sonnet, Codex는 Astra → Sol이며, Antigravity 기본 Hydrogen에는 추가 대체 모델을 등록하지 않습니다. 세부 조건과 선택적 Fable 구성은 [전환·인계](fallback.md)를 참고하세요.
 
 ## 설치 지침과 스킬 인식 확인
 

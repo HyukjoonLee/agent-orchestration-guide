@@ -440,7 +440,7 @@ class SettingsTests(unittest.TestCase):
         profile = settings.load_profile(self.home)
         self.assertTrue(profile['skip_ai'])
         self.assertEqual([target['model'] for target in profile['roles']['coordinator']],
-                         ['opus-5.5', 'sonnet-5.5'])
+                         ['opus', 'sonnet'])
         self.assertFalse((self.home / '.local/bin/ai').exists())
 
     def test_disabled_invalid_settings_do_not_break_doctor(self):
@@ -455,18 +455,18 @@ class SettingsTests(unittest.TestCase):
 
     def test_route_fallback_is_opt_in_and_account_limit_blocks_all_models(self):
         settings.install(self.home, self.root, agents=['claude'])
-        self.assertFalse(settings.route(self.home, 'coordinator', ['claude:opus-5.5']))
+        self.assertFalse(settings.route(self.home, 'coordinator', ['claude:opus']))
         settings.install(self.home, self.root, agents=['claude'], allow_fallback=True)
         with patch('builtins.print') as output:
-            self.assertTrue(settings.route(self.home, 'coordinator', ['claude:opus-5.5']))
+            self.assertTrue(settings.route(self.home, 'coordinator', ['claude:opus']))
         result = json.loads(output.call_args.args[0])
-        self.assertEqual(result['target']['model'], 'sonnet-5.5')
+        self.assertEqual(result['target']['model'], 'sonnet')
         self.assertTrue(result['handoff_required'])
         self.assertTrue(result['important_decisions_require_review'])
         self.assertFalse(result['launched'])
         self.assertFalse(settings.route(self.home, 'coordinator', blocked_agents=['claude']))
         self.assertFalse(settings.route(self.home, 'coordinator',
-                                       ['claude:opus-5.5', 'claude:sonnet-5.5']))
+                                       ['claude:opus', 'claude:sonnet']))
 
     def test_route_never_enables_another_provider_or_unapproved_model(self):
         settings.install(self.home, self.root, agents=['claude'], allow_fallback=True)
@@ -484,7 +484,7 @@ class SettingsTests(unittest.TestCase):
         with self.assertRaises(settings.SettingsError):
             settings.make_profile(['claude'], coordinator='codex')
         profile = settings.make_profile(['codex', 'claude'], coordinator='claude')
-        self.assertEqual(profile['roles']['coordinator'][0]['model'], 'opus-5.5')
+        self.assertEqual(profile['roles']['coordinator'][0]['model'], 'opus')
         self.assertEqual(profile['roles']['review'][0]['agent'], 'codex')
         self.assertNotIn('antigravity', json.dumps(profile))
 
@@ -493,18 +493,18 @@ class SettingsTests(unittest.TestCase):
         implementation = profile['roles']['implementation'][0]
         design = profile['roles']['design'][0]
         self.assertEqual((implementation['agent'], implementation['model']), ('antigravity', 'hydrogen'))
-        self.assertEqual((design['agent'], design['model']), ('claude', 'opus-5.5'))
+        self.assertEqual((design['agent'], design['model']), ('claude', 'opus'))
         claude_only = settings.make_profile(['claude'])
-        self.assertEqual(claude_only['roles']['implementation'][0]['model'], 'sonnet-5.5')
+        self.assertEqual(claude_only['roles']['implementation'][0]['model'], 'sonnet')
         codex_and_claude = settings.make_profile(['codex', 'claude'], coordinator='codex')
-        self.assertEqual(codex_and_claude['roles']['implementation'][0]['model'], 'sonnet-5.5')
-        self.assertEqual(codex_and_claude['roles']['design'][0]['model'], 'opus-5.5')
+        self.assertEqual(codex_and_claude['roles']['implementation'][0]['model'], 'sonnet')
+        self.assertEqual(codex_and_claude['roles']['design'][0]['model'], 'opus')
 
     def test_fable_opt_in_has_ordered_fallback_and_uninstall_removes_profile(self):
-        settings.install(self.home, self.root, agents=['claude'], coordinator_model='fable-5.2', allow_fallback=True)
+        settings.install(self.home, self.root, agents=['claude'], coordinator_model='fable', allow_fallback=True)
         profile = settings.load_profile(self.home)
         self.assertEqual([target['model'] for target in profile['roles']['coordinator']],
-                         ['fable-5.2', 'opus-5.5', 'sonnet-5.5'])
+                         ['fable', 'opus', 'sonnet'])
         settings.uninstall(self.home, self.root)
         self.assertFalse(settings.profile_path(self.home).exists())
 
@@ -520,6 +520,56 @@ class SettingsTests(unittest.TestCase):
         retired['roles']['coordinator'] = [{'agent': 'antigravity', 'model': 'argon', 'effort': 'high'}]
         with self.assertRaises(settings.SettingsError):
             settings.validate_profile(retired)
+
+    def test_versioned_claude_names_are_read_as_families(self):
+        settings.install(self.home, self.root, agents=['claude'], allow_fallback=True)
+        path = settings.profile_path(self.home)
+        saved = json.loads(path.read_text())
+        for candidates in saved['roles'].values():
+            for target in candidates:
+                target['model'] = {'opus': 'opus-5.5', 'sonnet': 'sonnet-5.5'}[target['model']]
+        path.write_text(json.dumps(saved))
+        loaded = settings.load_profile(self.home)
+        self.assertEqual(loaded['roles']['coordinator'][0]['model'], 'opus')
+        self.assertEqual(loaded['roles']['implementation'][0]['model'], 'sonnet')
+        self.assertTrue(settings.route(self.home, 'coordinator', blocked_models=['claude:opus-5.5']))
+        settings.install(self.home, self.root)
+        self.assertNotIn('opus-5.5', path.read_text())
+        profile = settings.make_profile(['claude'], coordinator_model='fable-5.2', allow_fallback=True)
+        self.assertEqual([target['model'] for target in profile['roles']['coordinator']],
+                         ['fable', 'opus', 'sonnet'])
+
+    def write_retired_argon_profile(self, home):
+        settings.install(home, self.root, agents=['antigravity'])
+        path = settings.profile_path(home)
+        saved = json.loads(path.read_text())
+        saved['roles']['coordinator'] = [{'agent': 'antigravity', 'model': 'argon', 'effort': 'high'},
+                                         {'agent': 'antigravity', 'model': 'hydrogen', 'effort': 'high'}]
+        path.write_text(json.dumps(saved))
+
+    def test_saved_argon_profile_is_refused_but_can_be_rebuilt_or_uninstalled(self):
+        self.write_retired_argon_profile(self.home)
+        with self.assertRaises(settings.SettingsError) as refused:
+            settings.load_profile(self.home)
+        self.assertIn('Retired policy model antigravity:argon', str(refused.exception))
+        with self.assertRaises(settings.SettingsError):
+            settings.install(self.home, self.root)
+        settings.install(self.home, self.root, dry_run=True, agents=['antigravity'],
+                         coordinator_model='neon', allow_fallback=True)
+        with self.assertRaises(settings.SettingsError):
+            settings.load_profile(self.home)
+        settings.install(self.home, self.root, agents=['antigravity'],
+                         coordinator_model='neon', allow_fallback=True)
+        rebuilt = settings.load_profile(self.home)
+        self.assertEqual([target['model'] for target in rebuilt['roles']['coordinator']],
+                         ['neon', 'hydrogen'])
+        self.assertTrue(settings.route(self.home, 'coordinator', blocked_models=['antigravity:neon']))
+
+        other_home = self.base / 'retired-uninstall'
+        other_home.mkdir()
+        self.write_retired_argon_profile(other_home)
+        settings.uninstall(other_home, self.root)
+        self.assertFalse(settings.profile_path(other_home).exists())
 
     def test_symlink_lock_is_refused(self):
         target = self.base / 'external-lock'
@@ -657,7 +707,7 @@ class SettingsTests(unittest.TestCase):
         settings.install(self.home, self.root, agents=['claude', 'codex'], coordinator='claude',
                          allow_fallback=True)
         with patch('builtins.print') as output:
-            self.assertTrue(settings.route(self.home, 'review', ['claude:opus-5.5']))
+            self.assertTrue(settings.route(self.home, 'review', ['claude:opus']))
         result = json.loads(output.call_args.args[0])
         self.assertEqual(result['target']['agent'], 'codex')
         self.assertFalse(result['fallback'])

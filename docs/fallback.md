@@ -14,7 +14,7 @@ python3 manage.py profile
 
 `--allow-fallback`이 없으면 각 역할의 첫 모델만 등록하며 한도 소진 시 대기합니다. 이 옵션은 같은 도구 안에서 Fable → Opus → Sonnet, Opus → Sonnet, Astra → Sol, Neon → Hydrogen 순서를 등록합니다. 기본 Sonnet·Sol·Hydrogen에는 다음 후보가 없습니다. 다른 구독이나 공급자까지 자동 허용하지 않습니다. 구독 한도를 공유하면 대체 모델도 사용할 수 없을 수 있습니다.
 
-선택적으로 Fable을 코디네이터로 쓰려면 `--agents claude --coordinator-model fable-5.2 --allow-fallback`을 지정합니다. 모델 이름은 이 가이드의 정책 식별자입니다. 실제 CLI 모델 ID·접근 가능 여부·effort 지원은 실행 전에 확인해야 합니다.
+선택적으로 Fable을 코디네이터로 쓰려면 `--agents claude --coordinator-model fable --allow-fallback`을 지정합니다. 모델 이름은 이 가이드의 정책 식별자이며 모델 계열을 뜻합니다(예전 이름 `fable-5.2`도 받습니다). 실제 CLI 모델 ID·접근 가능 여부·effort 지원은 실행 전에 확인해야 합니다.
 
 로컬 `~/.agents/state/agent-orchestration-guide/profile.json`은 사용자가 선택한 도구·역할별 후보를 저장합니다. 토큰·계정·프로젝트 기록은 넣지 않습니다.
 
@@ -30,13 +30,13 @@ python3 manage.py profile
 ```bash
 ai profile
 ai route --role coordinator
-ai route --role coordinator --blocked-model claude:opus-5.5
+ai route --role coordinator --blocked-model claude:opus
 ai route --role coordinator --blocked-agent claude
 ```
 
 역할은 coordinator(조율), implementation(일반 구현), design(어려운 구현·설계), review(독립 리뷰), analysis(조사·분석)입니다. Claude 단독에서 일반 구현은 Sonnet, 설계·리뷰·분석은 Opus를 사용합니다. 혼합 구성에서는 Antigravity를 선택했다면 일반 구현에 Hydrogen, Claude Code를 선택했다면 어려운 구현·설계에 Opus를 먼저 등록합니다. `handoff_required`는 대체 후보가 선택됐을 때만 true입니다. 다른 모델의 제한을 함께 전달해도 해당 역할의 첫 후보가 그대로 선택되면 인계가 필요하지 않습니다.
 
-이 명령들은 조회·후보 계산만 합니다. 마지막 명령은 Claude 계정 전체가 제한된 경우이며 Claude만 선택했다면 target 없이 action=wait와 종료 코드 1을 반환합니다. 선택 가능한 후보는 종료 코드 0입니다. 모델별 제한은 `--blocked-model`, 계정 전체 제한·범위를 모르는 제한은 `--blocked-agent`로 전달합니다. 여러 제한은 옵션을 반복해 누적합니다. 다음 호출에도 확인된 제한 전체를 전달해야 하며 route 자체는 제한을 저장하거나 초기화 시각을 감시하지 않습니다.
+이 명령들은 조회·후보 계산만 합니다. 마지막 명령은 Claude 계정 전체가 제한된 경우이며 Claude만 선택했다면 target 없이 action=wait와 종료 코드 1을 반환합니다. 선택 가능한 후보는 종료 코드 0입니다. 모델별 제한은 `--blocked-model`, 계정 전체 제한·범위를 모르는 제한은 `--blocked-agent`로 전달합니다. 여러 제한은 옵션을 반복해 누적합니다. Antigravity의 Hydrogen·Neon은 같은 Gemini 한도를 쓰므로, 그 한도가 소진됐다면 `ai route --role coordinator --blocked-agent antigravity`처럼 Antigravity 전체를 차단합니다. `--blocked-model antigravity:neon`만 전달하면 같은 한도의 Hydrogen이 반환됩니다. 다음 호출에도 확인된 제한 전체를 전달해야 하며 route 자체는 제한을 저장하거나 초기화 시각을 감시하지 않습니다.
 
 `--skip-ai` 설치에서는 같은 체크아웃의 `python3 manage.py profile`과 `python3 manage.py route ...`를 사용합니다. 도구·네트워크·인증 오류를 모델별 사용량 제한으로 추정하지 않습니다. CLI 실행 파일의 존재도 계정 접근·잔여 한도의 증거가 아닙니다.
 

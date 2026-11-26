@@ -36,7 +36,17 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 
 공식 문서 확인일: **2026-11-26**. 아래는 공급사의 설명을 간추린 후보 안내입니다. 설치된 도구와 계정에서 실제 제공되는 모델·옵션은 다시 확인해야 합니다.
 
-이 가이드의 Astra·Sol·Opus 같은 이름은 **모델 계열**을 뜻합니다. 사용자가 버전을 지정하지 않았다면 실행할 환경의 모델 목록에서 같은 계열의 정식 버전 중 가장 최신 버전을 고르고, 필요한 effort를 지원하는지 확인해 실제 ID를 전달합니다. Codex CLI에서는 `codex debug models`의 공개 항목(`visibility = list`)을 확인합니다. 확인일 기준 최신 버전은 GPT-6.2 Astra·Sol입니다.
+이 가이드의 모델 이름은 세 도구 모두 **모델 계열**을 뜻합니다. 사용자가 버전을 지정하지 않았다면 실행할 환경의 모델 목록에서 같은 계열의 정식 버전 중 가장 최신 버전을 고르고, 필요한 effort를 지원하는지 확인해 실제 ID를 전달합니다. 문서에 적힌 버전(예: Opus 5.5, GPT-6.2 Sol)은 확인일 기준의 최신 버전입니다.
+
+| 도구 | 계열 | 최신 버전 확인 방법(확인일 기준) |
+|---|---|---|
+| Codex | Astra, Sol, Terra, Luna | `codex debug models`의 공개 항목(`visibility = list`, Codex CLI 0.172.0에서 확인). 확인일 기준 GPT-6.2 Astra·Sol |
+| Claude Code | Opus, Sonnet, Haiku, Fable | Claude Code의 모델 별칭(`opus`, `sonnet`, `haiku`, `fable`)과 [모델 설정 안내](https://code.claude.com/docs/en/model-config). 확인일 기준 Opus·Sonnet·Haiku 5.5, Fable 5.2 |
+| Antigravity | Hydrogen, Neon, Carbon | `agy models`의 현재 계정별 목록. 확인일 기준 Gemini 4 세대 |
+
+- 사용자가 버전을 지정하면 그 지정을 우선합니다. 진행 중인 세션은 기존 모델을 이어갑니다.
+- 미리보기·숨김 모델은 고르지 않습니다. 지정한 계열이나 effort를 쓸 수 없으면 대안을 알립니다.
+- 새 버전을 처음 배정할 때는 실제 ID를 알립니다. 모델을 비교하는 관찰에서는 버전이 섞이지 않도록 실제 ID를 함께 기록합니다.
 
 | 실행 환경 | 모델 후보와 공식 설명 요약 | 교육용 배정에 활용할 방향 |
 |---|---|---|
@@ -53,7 +63,7 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 - Neon·Carbon은 유료 Google AI Pro(적격 기기 체험 포함)·Ultra·Enterprise에서 제공되며 Free·Plus·일반 Pro 체험에서는 쓸 수 없습니다(확인일 기준).
 - Hydrogen·Neon·Carbon은 하나의 Gemini 한도를 같이 씁니다. Neon·Carbon을 쓰면 Hydrogen 일상 작업의 여유도 줄어듭니다.
 - Gemini 4 Argon, Gemini 3.8 Flash, GPT-OSS 120B는 2026-11-30 Antigravity에서 제거될 예정입니다. 이 가이드는 Argon을 쓰던 자리를 Neon으로 바꿨습니다. 기존 로컬 프로필에 `argon`이 있으면 `apply --agents ...`로 다시 생성하세요.
-- Antigravity는 모델을 지정하지 않으면 플랜과 이전 선택에 따라 다른 모델로 시작합니다(Neon이 제공되는 플랜의 새 대화는 Neon). 워커에는 항상 모델 ID를 명시합니다.
+- Antigravity는 모델을 지정하지 않으면 플랜과 이전 선택에 따라 다른 모델로 시작합니다(Neon을 제공하는 플랜에서 이전에 모델을 선택하지 않았다면 새 대화의 기본값은 Neon). 워커에는 항상 모델 ID를 명시합니다.
 
 ## 여러 도구를 함께 쓰는 구성 예시
 
@@ -63,9 +73,9 @@ Codex·Claude Code·Antigravity는 에이전트를 사용하는 실행 환경이
 |---|---|---|
 | 코디네이터 | Codex · Astra | Claude Code를 코디네이터로 선택하면 Opus 5.5 · high가 기본값. 계획·지식 통합이 중요한 새 복합 작업에서는 Opus 5.5 · high를 시험 후보로 검토할 수 있으나 기존 코디네이터를 자동 전환하지 않음. 요구 해석·결과 통합의 실제 품질로 선택 |
 | 일반 구현 | Antigravity · Gemini 4 Hydrogen · high | 기존 담당 맥락이 없는 새 작업에 우선. 기존 Claude 담당 맥락·Claude 도구 필요성·실제 제한이나 성과가 있으면 Claude Code · Sonnet 5.5 · medium이 정식 대안 |
-| 어려운 구현 | Claude Code · Opus 5.5 · high 또는 Antigravity · Gemini 4 Neon · high | 기존 담당 맥락이 없는 새 고난도 작업의 대등한 1순위 후보. 두 모델을 비교하고 싶다면 아래 무작위 배정을 선택할 수 있음. Codex · Sol은 다음 후보이며, 진행 중인 적절한 작업을 우선순위 변경만으로 교체하지 않음 |
+| 어려운 구현 | Claude Code · Opus 5.5 · high 또는 Antigravity · Gemini 4 Neon · high | 기존 담당 맥락이 없는 새 고난도 작업의 대등한 1순위 후보. 기본 `profile.json`의 design은 Claude Code를 선택했으면 Opus, Antigravity만 선택했으면 Hydrogen을 등록하며 Neon은 사용자가 고를 때 사용. 두 모델을 비교하고 싶다면 아래 무작위 배정을 선택할 수 있음. Codex · Sol은 다음 후보이며, 진행 중인 적절한 작업을 우선순위 변경만으로 교체하지 않음 |
 | 독립 리뷰 | Codex · Sol의 별도 세션 | Claude Code Opus나 Antigravity Neon 등의 독립 세션도 후보. 구현 참여 여부와 검토 근거가 중요 |
-| 조사·실패 재현 | Antigravity · Gemini 4 Hydrogen | 읽기 전용 자료 탐색·재현을 분리. 어려운 원인 분석은 Neon·Carbon 또는 Opus/Sol 등으로 재평가 |
+| 조사·실패 재현 | Antigravity · Gemini 4 Hydrogen | 읽기 전용 자료 탐색·재현을 분리. 어려운 원인 분석은 Neon 또는 Opus/Sol 등으로 재평가. Carbon은 미해결 쟁점에 한해 사용자가 지정할 때만 사용 |
 | 정형 변환·추출 | 제공되는 Luna 또는 Haiku | 작은 범위와 명확한 검증이 있을 때 평가; 핵심 판단을 맡기기 위한 기본값은 아님. 현재 profile 검증기가 지원하지 않는 확장 설명 |
 
 Opus·Neon·Hydrogen 배정은 실사용 운영에서 정한 시작값이며 모든 작업에서 다른 후보보다 우수하다는 실측 결과가 아닙니다. 공개 벤치마크 점수는 평가 조건·실행 도구·effort가 서로 달라 이 구성의 성능 근거로 직접 옮기지 않습니다.
@@ -74,11 +84,13 @@ Opus·Neon·Hydrogen 배정은 실사용 운영에서 정한 시작값이며 모
 
 Claude Code와 Antigravity를 모두 쓰고 두 모델을 실제 작업으로 비교해 보고 싶다면, 사용자가 이 방식을 선택했을 때만 다음 순서로 배정할 수 있습니다. 기본 프로필은 이 방식을 켜지 않습니다.
 
+시작 전에 사용자가 이번 비교의 후보(Claude Code Opus · high, Antigravity Neon · high)와 다음 후보(Sol · high)의 사용 여부를 정합니다. 기본 design에 없는 후보는 사용자가 허용한 범위에서만 씁니다.
+
 1. 같은 작업의 설계·구현·수정을 맡은 기존 담당자가 이어갈 수 있으면 그 담당을 우선합니다. 조사·재현만 맡은 세션은 구현 담당으로 보지 않습니다.
 2. 대규모 마이그레이션이나 여러 시스템의 계약이 얽힌 설계처럼 처음부터 최고난도인 작업은 사용자가 고른 상위 모델(예: Fable)을 먼저 검토합니다.
 3. 그 밖에는 Opus · high와 Neon · high를 후보로 두고, 모델 미제공·필수 도구 부재·확인된 한도 부족인 후보를 제외합니다. 한도 미확인만으로는 제외하지 않습니다.
 4. 둘 다 남으면 코디네이터가 판단으로 고르지 않고 `python3 -c "import random; print(random.choice(['opus', 'neon']))"`처럼 실제 난수 결과를 씁니다. 하나만 남으면 그쪽을 배정합니다.
-5. 둘 다 제외되면 Sol · high를 배정합니다. 한도 부족으로 대체할 때는 대안의 한도 여유를 확인하고, 확인할 수 없으면 그 상태를 알리고 배정을 보류합니다.
+5. 둘 다 제외되면, Codex가 `profile.json`의 agents에 있고 사용자가 Sol을 다음 후보로 허용했으며 같은 점검(모델 제공·필수 도구·한도)을 통과할 때만 Sol · high를 배정합니다. 그렇지 않으면 배정을 보류하고 사용자에게 알립니다. 한도 부족으로 대체할 때 대안의 한도 여유를 확인할 수 없어도 그 상태를 알리고 보류합니다.
 
 후보를 제외했으면 이유를 한 줄로 알립니다. 이 배정은 profile의 design 후보 밖이므로 [허용 목록의 변경 권한](../skills/agent-team-guide/references/runtime-profile.md) 규칙에 따라 사용자가 선택한 범위에서만 씁니다.
 
@@ -107,14 +119,14 @@ Claude Code 코디네이터는 지속 운영과 판단 품질을 함께 고려�
 한도 부족 시에는 사용자가 미리 허용한 도구·대체 모델 안에서 전환합니다. 모델별 제한인지 계정 공통 제한인지 확인하고, 목표·결정·진행 중인 워커·남은 검증을 인계하며 전환 사실과 실제 모델을 알립니다. 대체 모델로 판단하기 어려운 중요 쟁점은 보류하고, 대안이 없으면 상태를 보존하고 대기합니다. `ai route`는 로컬에 허용된 후보와 전달받은 제한 정보를 기준으로 다음 후보 또는 대기를 반환합니다. 자동 한도 감시나 실행 중 세션 변경은 하지 않습니다. 실제 전환 절차와 테스트 범위는 [전환·인계](fallback.md)를 확인하세요.
 
 - 도구마다 로그인·권한·연결 자료·설치 의존성이 다를 수 있습니다. 다른 담당도 같은 파일과 검증 도구에 접근할 수 있는지 확인합니다.
-- Codex·Claude Code·Antigravity의 현재 한도와 초기화 시점을 각각 확인합니다. Orca를 쓰면 배정 직전에 실행할 호스트에서 `orca account list --json`을 조회하고, `result.rateLimits`에서 사용할 도구·모델 그룹의 단기·주간 잔여율(`100 - usedPercent`)과 `resetsAt`만 읽습니다. 조회 실패나 누락된 값은 미확인으로 두고, 미확인만으로 기본 모델을 바꾸지 않습니다. 계정 목록과 원본 응답은 작업 지시나 기록에 남기지 않습니다. 공급 경로나 계정에 따라 사용량 공유 관계가 다를 수 있으므로 서로 독립된 무료 자원처럼 가정하지 않습니다.
+- Codex·Claude Code·Antigravity의 현재 한도와 초기화 시점을 각각 확인합니다. Orca를 쓰면 배정 직전에 실행할 호스트에서 `orca account list --json`을 조회합니다. Orca 1.4.277에서 확인한 출력 기준으로 `result.rateLimits`에서 사용할 도구·모델 그룹의 단기·주간 잔여율(`100 - usedPercent`)과 `resetsAt`만 읽습니다. 조회 실패나 누락된 값은 미확인으로 두고, 미확인만으로 기본 모델을 바꾸지 않습니다. 계정 목록과 원본 응답은 작업 지시나 기록에 남기지 않습니다. 공급 경로나 계정에 따라 사용량 공유 관계가 다를 수 있으므로 서로 독립된 무료 자원처럼 가정하지 않습니다.
 - 같은 이름의 Claude 모델이 다른 제공 경로에서 보이더라도 Claude Code 실행과 동일한 환경으로 취급하지 않습니다. 도구·권한·과금 경로를 구분합니다.
 - 남은 사용량만 보고 담당을 바꾸기 전에 인계·재조사·환경 준비 비용을 따집니다. 한도에 도달하면 작업 상태를 정리하고 대기·분할·대체 배정을 선택합니다.
 - 판단 실패, 구현 오류, 리뷰 누락, 전체 완료 시간과 사용량을 함께 관찰합니다. 세 도구 조합이 단일 도구보다 항상 우수하다고 단정하지 않습니다.
 
 ## 제품 내부 조율과 팀 전체 조율
 
-이 가이드에서 다루는 Antigravity의 **Orchestrator (Neon)** 선택지는 한 대화 안에서 Neon이 계획·검토하고 Hydrogen이 구현하는 구성입니다. 계획자로 Carbon·Opus 5.5를 고를 수도 있습니다. Argon 계획자는 Argon 제거에 맞춰 쓰지 않습니다. CLI에서는 고정 예산이라 effort 지정이 적용되지 않습니다. 계정별 제공 여부와 고정 설정은 [공식 모델 안내](https://antigravity.google/docs/models)에서 확인합니다.
+이 가이드에서 다루는 Antigravity의 **Orchestrator (Neon)** 선택지는 한 대화 안에서 Neon이 계획·검토하고 Hydrogen이 구현하는 구성입니다. Pro·Ultra의 Antigravity 앱에서는 계획자로 Carbon·Opus 5.5도 고를 수 있지만, CLI의 계획자 목록에는 Opus가 없습니다. Enterprise는 Carbon High 계획자와 Hydrogen High 실행자가 고정 조합입니다. Argon 계획자는 Argon 제거에 맞춰 쓰지 않습니다. CLI에서는 고정 예산이라 effort 지정이 적용되지 않습니다(확인일 기준). 계정별 제공 여부와 고정 설정은 [공식 모델 안내](https://antigravity.google/docs/models)에서 확인합니다.
 
 이 제품 기능과 Orca에서 Codex·Claude Code·Antigravity 워커 전체를 관리하는 코디네이터 역할은 범위가 다릅니다. 내부 계획·검토가 있다고 팀의 독립 리뷰까지 끝난 것으로 보지 않습니다. 상위 조율과 내부 자동 위임을 함께 쓸 때는 작업 소유권·실제 실행 수·종료 보고가 일치하는지 확인해야 합니다.
 

@@ -61,9 +61,34 @@ BRIDGES = {'codex': '.codex/AGENTS.md', 'claude': '.claude/CLAUDE.md',
 # These are policy names, not provider launch IDs. Resolve against the current CLI.
 MODELS = {
     'codex': ('astra', 'sol'),
-    'claude': ('opus-5.5', 'sonnet-5.5', 'fable-5.2'),
-    'antigravity': ('hydrogen', 'argon'),
+    'claude': ('opus', 'sonnet', 'fable'),
+    'antigravity': ('hydrogen', 'neon'),
 }
+# Policy names are model families; each launch resolves the latest official version in the CLI.
+# Older profiles saved versioned Claude names; read them as the matching family.
+LEGACY_MODEL_NAMES = {'claude': {'opus-5.5': 'opus', 'sonnet-5.5': 'sonnet', 'fable-5.2': 'fable'}}
+# Retired policy names that older profiles may still contain; apply --agents rebuilds them.
+RETIRED_MODELS = {'antigravity': ('argon',)}
+
+
+def family_name(agent, model):
+    if not isinstance(agent, str) or not isinstance(model, str):
+        return model
+    return LEGACY_MODEL_NAMES.get(agent, {}).get(model, model)
+
+
+def upgrade_legacy_names(profile):
+    """Rename versioned Claude models in a saved profile; validation still checks the result."""
+    roles = profile.get('roles') if isinstance(profile, dict) else None
+    if not isinstance(roles, dict):
+        return profile
+    for candidates in roles.values():
+        if not isinstance(candidates, list):
+            continue
+        for target in candidates:
+            if isinstance(target, dict) and isinstance(target.get('agent'), str):
+                target['model'] = family_name(target['agent'], target.get('model'))
+    return profile
 ROLES = ('coordinator', 'implementation', 'design', 'review', 'analysis')
 
 
@@ -71,11 +96,15 @@ def profile_path(home):
     return state_dir(home) / 'profile.json'
 
 
-def validate_profile(profile):
-    if (not isinstance(profile, dict) or type(profile.get('version')) is not int
-            or profile['version'] != 1
+def validate_profile(profile, allow_retired=False):
+    version = profile.get('version') if isinstance(profile, dict) else None
+    if type(version) is int and version != 1:
+        raise SettingsError('Profile version ' + str(version) + ' is not supported by this guide version; '
+                            'use a compatible guide checkout. The profile was not changed')
+    if (not isinstance(profile, dict) or type(version) is not int
             or set(profile) != {'version', 'agents', 'skip_ai', 'roles'}):
-        raise SettingsError('Unsupported local profile; run apply --agents ...')
+        raise SettingsError('Unsupported local profile format; contents omitted. Check the file or restore it '
+                            'from the local backup, or move it aside and run apply --agents ...')
     enabled = profile.get('agents')
     if (not isinstance(enabled, list) or not enabled
             or any(not isinstance(agent, str) or agent not in AGENTS for agent in enabled)
@@ -94,9 +123,14 @@ def validate_profile(profile):
             if not isinstance(target, dict) or set(target) != {'agent', 'model', 'effort'}:
                 raise SettingsError('Invalid role candidate: ' + role)
             agent, model, effort = target['agent'], target['model'], target['effort']
-            if (not isinstance(agent, str) or agent not in enabled
-                    or not isinstance(model, str) or model not in MODELS[agent]
-                    or not isinstance(effort, str) or effort not in ('medium', 'high')):
+            has_valid_types = all(isinstance(value, str) for value in (agent, model, effort))
+            if not has_valid_types or agent not in enabled or effort not in ('medium', 'high'):
+                raise SettingsError('Candidate must use an enabled agent and supported policy model')
+            is_retired = model in RETIRED_MODELS.get(agent, ())
+            if is_retired and not allow_retired:
+                raise SettingsError('Retired policy model ' + agent + ':' + model
+                                    + '; rebuild the profile with apply --agents ...')
+            if not is_retired and model not in MODELS[agent]:
                 raise SettingsError('Candidate must use an enabled agent and supported policy model')
             key = (agent, model)
             if key in seen:
@@ -111,9 +145,10 @@ def load_profile(home):
     if not path.is_file():
         raise SettingsError('No local profile. First run: python3 manage.py apply --agents claude')
     try:
-        return validate_profile(json.loads(path.read_text()))
+        saved = json.loads(path.read_text())
     except (ValueError, UnicodeError):
         raise SettingsError('Invalid local profile JSON; contents omitted')
+    return validate_profile(upgrade_legacy_names(saved))
 
 
 def make_profile(agents, coordinator=None, coordinator_model=None, allow_fallback=False,
@@ -127,8 +162,8 @@ def make_profile(agents, coordinator=None, coordinator_model=None, allow_fallbac
         coordinator = enabled[0]
     if coordinator not in enabled:
         raise SettingsError('Coordinator must be an enabled agent')
-    defaults = {'codex': 'astra', 'claude': 'opus-5.5', 'antigravity': 'hydrogen'}
-    primary = coordinator_model or defaults[coordinator]
+    defaults = {'codex': 'astra', 'claude': 'opus', 'antigravity': 'hydrogen'}
+    primary = family_name(coordinator, coordinator_model) if coordinator_model else defaults[coordinator]
     if primary not in MODELS[coordinator]:
         raise SettingsError('Unsupported coordinator policy model')
     # Routine work prefers Hydrogen; hard design work prefers Opus. Sonnet and Sol stay same-role alternatives.
@@ -137,18 +172,18 @@ def make_profile(agents, coordinator=None, coordinator_model=None, allow_fallbac
     analyst = next(agent for agent in ('antigravity', 'claude', 'codex') if agent in enabled)
     designer = next(agent for agent in ('claude', 'codex', 'antigravity') if agent in enabled)
     def candidate(agent, model):
-        effort = 'medium' if model == 'sonnet-5.5' else 'high'
+        effort = 'medium' if model == 'sonnet' else 'high'
         return {'agent': agent, 'model': model, 'effort': effort}
     roles = {
         'coordinator': [dict(candidate(coordinator, primary), effort='high')],
-        'implementation': [candidate(implementation, {'claude': 'sonnet-5.5', 'codex': 'sol', 'antigravity': 'hydrogen'}[implementation])],
-        'design': [candidate(designer, {'claude': 'opus-5.5', 'codex': 'sol', 'antigravity': 'hydrogen'}[designer])],
-        'review': [candidate(reviewer, {'claude': 'opus-5.5', 'codex': 'sol', 'antigravity': 'hydrogen'}[reviewer])],
-        'analysis': [candidate(analyst, {'claude': 'opus-5.5', 'codex': 'sol', 'antigravity': 'hydrogen'}[analyst])],
+        'implementation': [candidate(implementation, {'claude': 'sonnet', 'codex': 'sol', 'antigravity': 'hydrogen'}[implementation])],
+        'design': [candidate(designer, {'claude': 'opus', 'codex': 'sol', 'antigravity': 'hydrogen'}[designer])],
+        'review': [candidate(reviewer, {'claude': 'opus', 'codex': 'sol', 'antigravity': 'hydrogen'}[reviewer])],
+        'analysis': [candidate(analyst, {'claude': 'opus', 'codex': 'sol', 'antigravity': 'hydrogen'}[analyst])],
     }
     # Explicit opt-in approves only these same-provider alternatives, never another account.
-    fallbacks = {'fable-5.2': ['opus-5.5', 'sonnet-5.5'], 'opus-5.5': ['sonnet-5.5'],
-                 'astra': ['sol'], 'argon': ['hydrogen']}
+    fallbacks = {'fable': ['opus', 'sonnet'], 'opus': ['sonnet'],
+                 'astra': ['sol'], 'neon': ['hydrogen']}
     if allow_fallback:
         for role, targets in roles.items():
             first = targets[0]
@@ -160,12 +195,21 @@ def make_profile(agents, coordinator=None, coordinator_model=None, allow_fallbac
     return validate_profile({'version': 1, 'agents': enabled, 'skip_ai': skip_ai, 'roles': roles})
 
 
+def recorded_agents(path):
+    """Read the saved tool selection; known retired models are allowed so apply --agents can rebuild."""
+    try:
+        saved = json.loads(path.read_text())
+    except (ValueError, UnicodeError):
+        raise SettingsError('Invalid local profile JSON; contents omitted')
+    return validate_profile(upgrade_legacy_names(saved), allow_retired=True)['agents']
+
+
 def installed_agents(home, root):
     """Use recorded selection; only a proven pre-profile installation implies all tools."""
     path = profile_path(home)
     safe_path(path, home)
     if path.exists():
-        return load_profile(home)['agents']
+        return recorded_agents(path)
     legacy_links = [('.agents/skills/agent-team-guide', 'skills/agent-team-guide'),
                     ('.agents/instructions/agent-orchestration-guide.md', 'instructions/common.md')]
     for relative, source in legacy_links:
@@ -191,14 +235,17 @@ def route(home, role, blocked_models=(), blocked_agents=()):
     for agent in blocked_agents:
         if agent not in profile['agents']:
             raise SettingsError('Blocked agent is not enabled')
+    blocked_keys = set()
     for value in blocked_models:
         agent, separator, model = value.partition(':')
+        model = family_name(agent, model)
         if not separator or agent not in profile['agents'] or model not in MODELS[agent]:
             raise SettingsError('Use an enabled agent:policy-model for --blocked-model')
+        blocked_keys.add(agent + ':' + model)
     candidates = profile['roles'][role]
     for index, target in enumerate(candidates):
         key = target['agent'] + ':' + target['model']
-        if target['agent'] in blocked_agents or key in blocked_models:
+        if target['agent'] in blocked_agents or key in blocked_keys:
             continue
         result = {'role': role, 'target': target, 'fallback': index > 0,
                   'launch_id_verified': False, 'launched': False,

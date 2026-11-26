@@ -18,13 +18,15 @@
 
 | 역할 (route 이름) | 도구 우선순위 | 모델 · effort |
 |---|---|---|
-| 코디네이터 (coordinator) | 사용자가 `--coordinator`로 선택. 단일 도구면 그 도구 | Codex: GPT-6 Astra · high / Claude Code: Opus 5.5 · high / Antigravity: Gemini 4 Hydrogen · high |
-| 일반 구현 (implementation) | `antigravity` → `claude` → `codex` | Gemini 4 Hydrogen · high / Sonnet 5.5 · medium / GPT-6.1 Sol · high |
-| 어려운 구현·설계 (design) | `claude` → `codex` → `antigravity` | Opus 5.5 · high / GPT-6.1 Sol · high / Gemini 4 Hydrogen · high |
-| 독립 코드 리뷰 (review) | `codex` → `claude` → `antigravity` | GPT-6.1 Sol · high / Opus 5.5 · high / Gemini 4 Hydrogen · high |
-| 조사·재현·코드 탐색 (analysis) | `antigravity` → `claude` → `codex` | Gemini 4 Hydrogen · high / Opus 5.5 · high / GPT-6.1 Sol · high |
+| 코디네이터 (coordinator) | 사용자가 `--coordinator`로 선택. 단일 도구면 그 도구 | Codex: Astra · high / Claude Code: Opus 5.5 · high / Antigravity: Gemini 4 Hydrogen · high |
+| 일반 구현 (implementation) | `antigravity` → `claude` → `codex` | Gemini 4 Hydrogen · high / Sonnet 5.5 · medium / Sol · high |
+| 어려운 구현·설계 (design) | `claude` → `codex` → `antigravity` | Opus 5.5 · high / Sol · high / Gemini 4 Hydrogen · high |
+| 독립 코드 리뷰 (review) | `codex` → `claude` → `antigravity` | Sol · high / Opus 5.5 · high / Gemini 4 Hydrogen · high |
+| 조사·재현·코드 탐색 (analysis) | `antigravity` → `claude` → `codex` | Gemini 4 Hydrogen · high / Opus 5.5 · high / Sol · high |
 
-`--allow-fallback`을 지정하면 첫 후보 뒤에 같은 도구의 대체 후보만 추가한다: Fable 5.2 → Opus 5.5 → Sonnet 5.5, Opus 5.5 → Sonnet 5.5, Astra → Sol, Argon → Hydrogen. 코디네이터 대체 후보의 effort는 high다.
+`--allow-fallback`을 지정하면 첫 후보 뒤에 같은 도구의 대체 후보만 추가한다: Fable 5.2 → Opus 5.5 → Sonnet 5.5, Opus 5.5 → Sonnet 5.5, Astra → Sol, Neon → Hydrogen. 코디네이터 대체 후보의 effort는 high다.
+
+Astra·Sol은 모델 계열이다. 사용자가 버전을 지정하지 않으면 실행할 환경의 모델 목록에서 같은 계열의 정식 버전 중 가장 최신 버전을 고르고, 표의 effort 지원을 확인해 실제 ID를 전달한다. Codex CLI에서는 `codex debug models`의 공개 항목(`visibility = list`)을 확인한다.
 
 같은 모델의 effort도 사용자 지시 없이 바꾸지 않는다. 작은 후속 리뷰 diff나 지연이 문제인 Hydrogen 작업을 medium으로 낮추는 것은 사용자가 지정한 경우에만 한다.
 
@@ -32,20 +34,21 @@
 
 | 후보 | 현재 검증기 | 사용 조건 |
 |---|---|---|
-| Fable 5.2 (`claude`), Gemini 4 Argon (`antigravity`) | 지원 | `--coordinator-model`로 지정한 코디네이터에만 등록된다. 다른 역할의 상향 후보로는 기본 등록되지 않는다 |
-| GPT-6 Astra (`codex`) | 지원 | Codex 코디네이터의 기본값이다. 다른 역할에는 기본 등록되지 않는다 |
-| GPT-6.1 Terra, Luna, Haiku | 미지원 | profile에 넣을 수 없고 route가 반환하지 않는 확장 설명이다 |
+| Fable 5.2 (`claude`), Gemini 4 Neon (`antigravity`) | 지원 | `--coordinator-model`로 지정한 코디네이터에만 등록된다. 다른 역할의 상향 후보로는 기본 등록되지 않는다 |
+| Astra (`codex`) | 지원 | Codex 코디네이터의 기본값이다. 다른 역할에는 기본 등록되지 않는다 |
+| Terra, Luna, Haiku, Gemini 4 Carbon | 미지원 | profile에 넣을 수 없고 route가 반환하지 않는 확장 설명이다. Carbon은 미해결 쟁점의 상향 후보로 사용자가 지정할 때만 쓴다 |
+| Gemini 4 Argon, Gemini 3.8 Flash | 제거 | 2026-11-30 Antigravity 제거 예정이라 배정하지 않는다. 기존 profile에 `argon`이 있으면 검증기가 거부하므로 `apply --agents ...`로 다시 생성한다 |
 | effort low, xhigh | 미지원 | 검증기는 medium과 high만 허용한다. 확장 설명이다 |
 
-Fable·Argon·Astra로의 상향은 해당 역할의 profile 후보에 없으면 사용자가 그 역할·모델을 명시적으로 선택하기 전에 호출하지 않는다. 상향이 필요하다고 판단하면 필요한 판단·이유·사용량 영향을 알리고 사용자 선택을 기다린다. 사용자가 선택하면 그 지시 범위에서만 사용한다. 이후에도 계속 쓰려면 사용자 지시에 따라 profile을 갱신한다.
+Fable·Neon·Astra·Carbon으로의 상향은 해당 역할의 profile 후보에 없으면 사용자가 그 역할·모델을 명시적으로 선택하기 전에 호출하지 않는다. 상향이 필요하다고 판단하면 필요한 판단·이유·사용량 영향을 알리고 사용자 선택을 기다린다. 사용자가 선택하면 그 지시 범위에서만 사용한다. 이후에도 계속 쓰려면 사용자 지시에 따라 profile을 갱신한다.
 
 검증기 미지원 후보는 사용자가 특정 작업에 직접 지정한 경우가 아니면 배정하지 않는다. 지정된 경우에도 현재 CLI의 모델 목록·설정 안내에서 실제 ID와 effort 지원을 확인한다. 정책 이름으로 모델 ID를 추정하지 않는다.
 
-코디네이터 도구는 사용자가 선택한다. 코디네이터를 둘 다 실행하라는 뜻이 아니다. 혼합 구성의 워커 후보도 사용자가 허용한 도구 안에서만 선택하며, 사용할 수 없는 도구의 역할은 허용된 도구로 다시 배정한다. Antigravity 단독 코디네이터의 적합성은 실습으로 확인한다. Argon은 사용량 제약을 고려해 상시 코디네이터 기본값으로 두지 않는다.
+코디네이터 도구는 사용자가 선택한다. 코디네이터를 둘 다 실행하라는 뜻이 아니다. 혼합 구성의 워커 후보도 사용자가 허용한 도구 안에서만 선택하며, 사용할 수 없는 도구의 역할은 허용된 도구로 다시 배정한다. Antigravity 단독 코디네이터의 적합성은 실습으로 확인한다. Neon은 Hydrogen·Carbon과 같은 Gemini 한도를 쓰므로 코디네이터로 고를 때는 워커 작업량과 함께 판단한다. Antigravity는 모델을 지정하지 않으면 플랜과 이전 선택에 따라 다른 모델로 시작하므로 워커에는 항상 모델 ID를 명시한다. Antigravity의 Orchestrator 모드는 Orca 코디네이터와 계획 역할이 겹치는 자동 위임 모드로 보고 사용자가 요청할 때만 쓴다.
 
 일반 구현은 기존 담당 맥락이 없는 새 작업에 Hydrogen high를 우선한다. Hydrogen은 조사뿐 아니라 완료 기준이 명확한 구현도 맡으며, 원인 분석과 여러 파일 수정이 필요해도 완료 조건이 명확하면 배정할 수 있다. Sonnet 5.5 medium은 기존 Claude 담당 맥락·Claude 도구 필요성·실제 제한이나 성과에 따른 정식 대안이다. 두 후보의 성능이 동급이라고 전제하지 않는다. Claude Code와 Codex를 함께 쓰면 일반 구현에 Sol보다 Sonnet을 먼저 두는데, 이는 품질 우위가 아니라 코디네이터·리뷰가 이미 쓰는 Codex 사용량에 작업이 몰리지 않게 하고 구현과 리뷰의 모델 관점을 분리하기 위한 선택이다. 원인 분석이 깊거나 여러 모듈의 계약이 얽힌 작업은 일반 구현이 아닌 design으로 분류한다. 어려운 신뢰 경계 작업을 일반 구현으로 낮춰 배정하지 않는다.
 
-어려운 구현·설계는 기존 담당 맥락이 없는 새 작업에 Claude Code의 Opus 5.5를 우선한다. GPT-6.1 Sol은 어려운 구현·설계와 독립 리뷰의 주요 후보로 유지하며, 기존 담당 맥락·해당 작업에서 확인된 성과·도구 적합성·확인된 실제 사용량에 따라 처음부터 선택할 수 있다. 진행 중인 적절한 Sol 작업을 우선순위 변경만으로 교체하지 않는다. 이 우선순위는 운영 선택이며 모든 작업에서 Opus가 Sol보다 우수하다는 실측 결과가 아니다.
+어려운 구현·설계는 기존 담당 맥락이 없는 새 작업에 Claude Code의 Opus 5.5와 Antigravity의 Neon을 대등한 1순위 후보로 본다. 기본 profile은 Claude Code를 선택했으면 Opus를 design에 등록한다. Sol은 다음 후보이자 독립 리뷰의 주요 후보다. 진행 중인 적절한 작업을 우선순위 변경만으로 교체하지 않는다. 사용자가 두 모델의 비교를 선택한 경우에만 [모델 선택 문서](../../../docs/model-selection.md)의 무작위 배정 순서를 따른다. 이 배정은 운영 선택이며 어느 모델이 더 우수하다는 실측 결과가 아니다.
 
 profile은 역할마다 첫 도구의 후보 하나만 등록한다. 위 대안 후보(예: 혼합 구성의 Sonnet 일반 구현, Sol 설계)를 해당 작업에 쓰려면 허용 목록의 변경 권한 규칙에 따라 사용자가 역할·모델을 지정해야 한다. 모든 역할을 최상위 후보로 고정하지 않는다. 기존 세션의 모델을 임의로 바꾸지 않는다.
 
@@ -59,7 +62,7 @@ Codex 코디네이터의 기본은 Astra high다. 계획·지식 통합이 중�
 | `claude` | `claude` | 해당 버전의 모델 선택·설정 안내에서 모델 ID와 effort 지원 확인 |
 | `agy` | `antigravity` | `agy models`의 현재 계정별 단일 ID 확인 |
 
-표의 모델 이름은 배정 목표다. ID를 추측하지 않는다. 예를 들어 Antigravity 목록이 `gemini-4-argon-high`처럼 수준을 포함한다면 그 단일 ID를 사용하고, Orca의 별도 effort 옵션과의 관계는 현재 버전 가이드로 확인한다. `agy`를 Orca 에이전트 ID로 사용하지 않는다.
+표의 모델 이름은 배정 목표다. ID를 추측하지 않는다. 예를 들어 Antigravity 목록이 `gemini-4-neon-high`처럼 수준을 포함한다면 그 단일 ID를 사용하고, Orca의 별도 effort 옵션과의 관계는 현재 버전 가이드로 확인한다. `agy`를 Orca 에이전트 ID로 사용하지 않는다.
 
 사용자의 시작 요청에 선택한 프로필과 배정 권한을 명시한다. Orca 가이드가 사용자 지정 모델만 허용하는 경우 명시적 프로필 선택을 근거로 삼되, 이를 받아들이지 않는 환경에서는 사용자에게 실제 에이전트·모델 선택을 요청한다. 지침 설치만으로 모든 런처가 모델 지정 권한을 인정한다고 가정하지 않는다.
 
@@ -70,6 +73,8 @@ Codex 코디네이터의 기본은 Astra high다. 계획·지식 통합이 중�
 기본 속도는 코디네이터·워커 모두 **Standard**다. Fast·Ultrafast를 자동으로 켜지 않는다. Codex는 실제 실행 기록에 `thread_settings.service_tier = "default"`가 확인되는지 살핀다. 기록이 없으면 미확인으로 보고한다. `doctor`의 저장된 기본값이나 모델·effort 지정만으로 실제 등급을 증명하지 않는다.
 
 빠른 등급 상속이 확인되면 본 작업 전달 전에 알리고 지원되는 방법으로 Standard 적용을 확인한다. 지원되지 않는 플래그를 추측하거나 전역 설정을 임의 변경하지 않는다. 다른 도구에 Codex의 필드명을 그대로 적용하지 않는다.
+
+코디네이터는 새 모델 배정 직전에 실행할 호스트에서 `orca account list --json`을 조회한다. 함께 배정하는 작업은 한 번 조회하고 같은 한도를 쓸 작업량을 함께 고려한다. `result.rateLimits`에서 실제 사용할 도구·모델 그룹 항목만 읽고, 각 기간의 잔여율은 `100 - usedPercent`로 계산해 `resetsAt`과 함께 판단한다. 예를 들어 Antigravity는 `buckets`의 그룹(Gemini 모델 공유 한도 등)을 본다. 조회 실패·누락·유효하지 않은 값은 미확인으로 두며, 미확인만으로 기본 모델을 바꾸지 않는다. 실제 한도 오류가 있으면 그 결과를 우선한다. 계정 목록과 원본 응답은 작업 지시나 기록에 남기지 않는다.
 
 ## 동시성과 소유권
 

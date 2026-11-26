@@ -62,7 +62,7 @@ BRIDGES = {'codex': '.codex/AGENTS.md', 'claude': '.claude/CLAUDE.md',
 MODELS = {
     'codex': ('astra', 'sol'),
     'claude': ('opus-5.5', 'sonnet-5.5', 'fable-5.2'),
-    'antigravity': ('hydrogen', 'argon'),
+    'antigravity': ('hydrogen', 'neon'),
 }
 ROLES = ('coordinator', 'implementation', 'design', 'review', 'analysis')
 
@@ -148,7 +148,7 @@ def make_profile(agents, coordinator=None, coordinator_model=None, allow_fallbac
     }
     # Explicit opt-in approves only these same-provider alternatives, never another account.
     fallbacks = {'fable-5.2': ['opus-5.5', 'sonnet-5.5'], 'opus-5.5': ['sonnet-5.5'],
-                 'astra': ['sol'], 'argon': ['hydrogen']}
+                 'astra': ['sol'], 'neon': ['hydrogen']}
     if allow_fallback:
         for role, targets in roles.items():
             first = targets[0]

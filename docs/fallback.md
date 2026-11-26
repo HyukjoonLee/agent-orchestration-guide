@@ -1,6 +1,6 @@
 # 사용량 제한과 모델 인계
 
-기본 코디네이터는 Codex 선택 시 Astra high, Claude Code 선택 시 Opus 5.5 high입니다. Antigravity 단독은 Hydrogen high로 시작하되 코디네이터 적합성을 실습으로 확인합니다. Argon은 한도가 제한된 환경에서 상시 코디네이터 기본값으로 두지 않습니다.
+기본 코디네이터는 Codex 선택 시 Astra high, Claude Code 선택 시 Opus 5.5 high입니다. Antigravity 단독은 Hydrogen high로 시작하되 코디네이터 적합성을 실습으로 확인합니다. Antigravity 코디네이터로 Neon을 고를 수 있지만 Hydrogen과 같은 한도를 쓰므로 워커 작업량과 함께 판단합니다.
 
 ## 대체 후보를 미리 허용하기
 
@@ -12,7 +12,7 @@ python3 manage.py apply --agents claude --allow-fallback
 python3 manage.py profile
 ```
 
-`--allow-fallback`이 없으면 각 역할의 첫 모델만 등록하며 한도 소진 시 대기합니다. 이 옵션은 같은 도구 안에서 Fable → Opus → Sonnet, Opus → Sonnet, Astra → Sol, Argon → Hydrogen 순서를 등록합니다. 기본 Sonnet·Sol·Hydrogen에는 다음 후보가 없습니다. 다른 구독이나 공급자까지 자동 허용하지 않습니다. 구독 한도를 공유하면 대체 모델도 사용할 수 없을 수 있습니다.
+`--allow-fallback`이 없으면 각 역할의 첫 모델만 등록하며 한도 소진 시 대기합니다. 이 옵션은 같은 도구 안에서 Fable → Opus → Sonnet, Opus → Sonnet, Astra → Sol, Neon → Hydrogen 순서를 등록합니다. 기본 Sonnet·Sol·Hydrogen에는 다음 후보가 없습니다. 다른 구독이나 공급자까지 자동 허용하지 않습니다. 구독 한도를 공유하면 대체 모델도 사용할 수 없을 수 있습니다.
 
 선택적으로 Fable을 코디네이터로 쓰려면 `--agents claude --coordinator-model fable-5.2 --allow-fallback`을 지정합니다. 모델 이름은 이 가이드의 정책 식별자입니다. 실제 CLI 모델 ID·접근 가능 여부·effort 지원은 실행 전에 확인해야 합니다.
 
@@ -23,7 +23,7 @@ python3 manage.py profile
 - 같은 도구 안의 후보를 직접 편집하는 일은 사용자가 결정합니다. 에이전트는 사용자의 명시 지시 없이 profile을 편집하거나 후보·도구를 늘리지 않습니다.
 - `apply --agents ...`는 후보를 다시 생성하고, 인자 없는 `apply`는 저장된 선택을 유지합니다.
 
-기본 허용 목록에 없는 Fable·Argon·Astra 상향, 현재 검증기가 지원하지 않는 Terra·Luna·Haiku·low·xhigh의 조건은 [실사용 재현 기본 프로필](../skills/agent-team-guide/references/runtime-profile.md)에 정리했습니다.
+기본 허용 목록에 없는 Fable·Neon·Astra 상향, 현재 검증기가 지원하지 않는 Terra·Luna·Haiku·Carbon·low·xhigh의 조건, 2026-11-30 제거되는 Argon의 처리는 [실사용 재현 기본 프로필](../skills/agent-team-guide/references/runtime-profile.md)에 정리했습니다.
 
 ## 제한을 확인한 뒤 다음 후보 계산
 

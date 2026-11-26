@@ -508,6 +508,19 @@ class SettingsTests(unittest.TestCase):
         settings.uninstall(self.home, self.root)
         self.assertFalse(settings.profile_path(self.home).exists())
 
+    def test_neon_coordinator_falls_back_to_hydrogen_and_argon_is_retired(self):
+        profile = settings.make_profile(['antigravity'], coordinator_model='neon', allow_fallback=True)
+        self.assertEqual([target['model'] for target in profile['roles']['coordinator']],
+                         ['neon', 'hydrogen'])
+        self.assertTrue(all(target['effort'] == 'high' for target in profile['roles']['coordinator']))
+        self.assertEqual(profile['roles']['design'][0]['model'], 'hydrogen')
+        with self.assertRaises(settings.SettingsError):
+            settings.make_profile(['antigravity'], coordinator_model='argon')
+        retired = settings.make_profile(['antigravity'])
+        retired['roles']['coordinator'] = [{'agent': 'antigravity', 'model': 'argon', 'effort': 'high'}]
+        with self.assertRaises(settings.SettingsError):
+            settings.validate_profile(retired)
+
     def test_symlink_lock_is_refused(self):
         target = self.base / 'external-lock'
         target.write_text('untouched')

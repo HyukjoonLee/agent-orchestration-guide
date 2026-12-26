@@ -137,7 +137,7 @@ python3 manage.py profile
 
 ## 이미 ai 명령이 있다면
 
-`--skip-ai`로 새 `ai` 링크 생성을 건너뛸 수 있습니다. 이때 `.zshrc`도 수정하지 않습니다. 이미 설치된 링크나 PATH 블록은 그대로 둡니다. 이후 명령은 가이드 폴더에서 `ai` 대신 `python3 manage.py`를 사용하세요.
+`--skip-ai`로 새 `ai` 링크 생성을 건너뛸 수 있습니다. 이때 `.zshrc`도 수정하지 않습니다. 처음부터 건너뛴 경우 로컬 상태 폴더의 `ai-unmanaged` 파일로 기록해 해제할 때도 두 경로를 건드리지 않습니다. 이전에 설치한 링크나 PATH 블록이 있으면 적용할 때는 유지하고 해제할 때 정리합니다. 이전 버전에서 `--skip-ai`를 사용해도 추가됐던 PATH 블록도 정리 대상입니다. 이후 명령은 가이드 폴더에서 `ai` 대신 `python3 manage.py`를 사용하세요.
 
 ```bash
 python3 manage.py apply --agents claude --skip-ai --dry-run

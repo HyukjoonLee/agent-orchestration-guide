@@ -258,7 +258,7 @@ def preview_change(home, path, kind, value):
     if kind == 'link':
         print('  -> ' + str(value))
         return
-    if kind != 'write' or path == profile_path(home):
+    if kind != 'write' or path.parent == state_dir(home):
         return
     begin, end = BEGIN, END
     if path == home / '.zshrc':
@@ -317,6 +317,15 @@ def apply_plan(home, plan, dry_run=False):
     return backup
 
 
+def unmanaged_ai_marker(home):
+    # Older installs wrote a PATH block even with --skip-ai.
+    path = state_dir(home) / 'ai-unmanaged'
+    safe_path(path, home)
+    if path.exists() and (not path.is_file() or path.read_bytes() != b'skipped\n'):
+        raise SettingsError('Unexpected ai ownership marker: ' + str(path))
+    return path
+
+
 def install(home, root=ROOT, dry_run=False, skip_ai=None, agents=None, coordinator=None,
             coordinator_model=None, allow_fallback=None):
     home, root = home.resolve(), root.resolve()
@@ -333,6 +342,11 @@ def install(home, root=ROOT, dry_run=False, skip_ai=None, agents=None, coordinat
     print('선택한 CLI의 사용자 지침은 다른 프로젝트에도 적용됩니다.')
     print('Local selection: ' + json.dumps(profile, ensure_ascii=False))
     plan = []
+    marker = unmanaged_ai_marker(home)
+    if skip_ai and not previous_agents and not marker.exists():
+        plan.append((marker, 'write', b'skipped\n'))
+    elif not skip_ai and marker.exists():
+        plan.append((marker, 'remove', None))
     local_profile = profile_path(home)
     safe_path(local_profile, home)
     payload = (json.dumps(profile, ensure_ascii=False, indent=2) + '\n').encode()
@@ -489,6 +503,10 @@ def uninstall(home, root=ROOT, dry_run=False):
     home, root = home.resolve(), root.resolve()
     agents = installed_agents(home, root)
     plan = []
+    marker = unmanaged_ai_marker(home)
+    clean_ai = bool(agents) and not marker.exists()
+    if marker.exists():
+        plan.append((marker, 'remove', None))
     sources = [
         ('.agents/skills/agent-team-guide', 'skills/agent-team-guide'),
         ('.claude/skills/agent-team-guide', 'skills/agent-team-guide'),
@@ -499,6 +517,8 @@ def uninstall(home, root=ROOT, dry_run=False):
         sources = [(relative, source) for relative, source in sources
                    if relative != '.claude/skills/agent-team-guide']
     for relative, source in sources:
+        if relative == '.local/bin/ai' and not clean_ai:
+            continue
         path = home / relative
         safe_path(path, home, allow_leaf_link=True)
         if path.is_symlink() and path.resolve() == root / source:
@@ -510,7 +530,8 @@ def uninstall(home, root=ROOT, dry_run=False):
     for agent in agents:
         for relative in managed_bridges(agent):
             plan.extend(block_removal(home, relative, BEGIN, END))
-    plan.extend(block_removal(home, '.zshrc', SHELL_BEGIN, SHELL_END))
+    if clean_ai:
+        plan.extend(block_removal(home, '.zshrc', SHELL_BEGIN, SHELL_END))
     local_profile = profile_path(home)
     safe_path(local_profile, home)
     if local_profile.exists():

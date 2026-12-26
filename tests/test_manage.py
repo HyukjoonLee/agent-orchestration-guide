@@ -213,6 +213,7 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(settings.remove_block(changed, settings.BEGIN, settings.END), 'mine\r\n')
 
     def test_ambiguous_shell_markers_refuse_both_operations(self):
+        self.install()
         start, end = settings.SHELL_BEGIN, settings.SHELL_END
         shell = self.home / '.zshrc'
         for markers in ([end, start], [start, start, end], [start, end + '-local'], [end]):
@@ -399,12 +400,54 @@ class SettingsTests(unittest.TestCase):
         command = self.home / '.local/bin/ai'
         command.parent.mkdir(parents=True)
         command.write_text('existing ai')
-        self.install( skip_ai=True)
+        self.install(skip_ai=True)
         self.assertFalse((self.home / '.zshrc').exists())
         settings.git(self.root, 'init', '-b', 'main')
         self.assertTrue(settings.status(self.home, self.root, skip_ai=True))
         settings.uninstall(self.home, self.root)
         self.assertEqual(command.read_text(), 'existing ai')
+
+    def test_skip_ai_never_visits_linked_personal_paths_on_uninstall(self):
+        other = self.base / 'personal'
+        other.mkdir()
+        (other / 'shell').write_text('private settings')
+        (self.home / '.zshrc').symlink_to(other / 'shell')
+        (self.home / '.local').symlink_to(other, target_is_directory=True)
+        self.install(skip_ai=True)
+        settings.install(self.home, self.root)
+        before = self.snapshot(self.home)
+        settings.uninstall(self.home, self.root, dry_run=True)
+        self.assertEqual(before, self.snapshot(self.home))
+        settings.uninstall(self.home, self.root)
+        self.assertIsNone(settings.uninstall(self.home, self.root))
+        self.assertEqual((self.home / '.zshrc').read_text(), 'private settings')
+        self.assertTrue((self.home / '.zshrc').is_symlink())
+        self.assertEqual(list(other.iterdir()), [other / 'shell'])
+
+    def test_skip_ai_preserves_user_links_even_if_targets_match(self):
+        link = self.home / '.local/bin/ai'
+        link.parent.mkdir(parents=True)
+        link.symlink_to(self.root / 'bin/ai')
+        self.install(skip_ai=True)
+        settings.uninstall(self.home, self.root)
+        self.assertTrue(link.is_symlink())
+
+    def test_enabling_then_skipping_ai_keeps_cleanup_responsibility(self):
+        self.install(skip_ai=True)
+        self.install(skip_ai=False)
+        self.install(skip_ai=True)
+        link = self.home / '.local/bin/ai'
+        self.assertTrue(link.is_symlink())
+        settings.uninstall(self.home, self.root)
+        self.assertFalse(link.is_symlink())
+        self.assertNotIn(settings.SHELL_BEGIN, (self.home / '.zshrc').read_text())
+
+    def test_legacy_skip_ai_with_only_path_block_is_cleaned_up(self):
+        self.install()
+        (self.home / '.local/bin/ai').unlink()
+        settings.install(self.home, self.root, skip_ai=True)
+        settings.uninstall(self.home, self.root)
+        self.assertNotIn(settings.SHELL_BEGIN, (self.home / '.zshrc').read_text())
 
     def test_uninstall_failure_rolls_back_links_and_instructions(self):
         self.install()

@@ -1,0 +1,19 @@
+Agent Orchestration Guide
+Copyright (c) 2026 이혁준 (HyukjoonLee)
+https://github.com/HyukjoonLee/agent-orchestration-guide
+
+파일에 따라 다음 라이선스가 적용됩니다.
+
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+  README.md, docs/, examples/, templates/
+  교육 문서, 실습 자료와 이미지, 지시문 템플릿에 적용됩니다.
+  LICENSES/CC-BY-4.0.txt
+  https://creativecommons.org/licenses/by/4.0/
+
+MIT License
+  위 교육 자료를 제외한 코드와 운영 설정에 적용됩니다.
+  Python 모듈, bin/, tests/, .github/, AGENTS.md, instructions/, skills/를
+  포함합니다.
+  LICENSES/MIT.txt
+
+라이선스 원문과 별도 권리 표시가 있는 제3자 자료에는 각각의 조건이 적용됩니다.

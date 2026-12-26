@@ -16,6 +16,12 @@ import sys
 import tempfile
 import uuid
 
+from assessment import check_catalog, evaluation_reason
+from routing import (
+    AGENTS, REVIEW_FOCUSES, ROLES, SettingsError, make_profile, select_route,
+    upgrade_legacy_names, validate_profile,
+)
+
 ROOT = Path(__file__).resolve().parent
 BEGIN = '<!-- BEGIN agent-orchestration-guide -->'
 END = '<!-- END agent-orchestration-guide -->'
@@ -38,10 +44,6 @@ SHELL_FRAGMENT = (
 )
 
 
-class SettingsError(Exception):
-    pass
-
-
 def git(path, *args):
     result = subprocess.run(['git', '-C', str(path), *args], text=True,
                             capture_output=True, check=False)
@@ -54,145 +56,26 @@ def state_dir(home):
     return home / '.agents' / 'state' / 'agent-orchestration-guide'
 
 
-AGENTS = ('codex', 'claude', 'antigravity')
 COMMANDS = {'codex': 'codex', 'claude': 'claude', 'antigravity': 'agy'}
 BRIDGES = {'codex': '.codex/AGENTS.md', 'claude': '.claude/CLAUDE.md',
            'antigravity': '.gemini/GEMINI.md'}
-# These are policy names, not provider launch IDs. Resolve against the current CLI.
-MODELS = {
-    'codex': ('astra', 'sol'),
-    'claude': ('opus', 'sonnet', 'fable'),
-    'antigravity': ('hydrogen', 'neon'),
-}
-# Policy names are model families; each launch resolves the latest official version in the CLI.
-# Older profiles saved versioned Claude names; read them as the matching family.
-LEGACY_MODEL_NAMES = {'claude': {'opus-5.5': 'opus', 'sonnet-5.5': 'sonnet', 'fable-5.2': 'fable'}}
-# Retired policy names that older profiles may still contain; apply --agents rebuilds them.
-RETIRED_MODELS = {'antigravity': ('argon',)}
-
-
-def family_name(agent, model):
-    if not isinstance(agent, str) or not isinstance(model, str):
-        return model
-    return LEGACY_MODEL_NAMES.get(agent, {}).get(model, model)
-
-
-def upgrade_legacy_names(profile):
-    """Rename versioned Claude models in a saved profile; validation still checks the result."""
-    roles = profile.get('roles') if isinstance(profile, dict) else None
-    if not isinstance(roles, dict):
-        return profile
-    for candidates in roles.values():
-        if not isinstance(candidates, list):
-            continue
-        for target in candidates:
-            if isinstance(target, dict) and isinstance(target.get('agent'), str):
-                target['model'] = family_name(target['agent'], target.get('model'))
-    return profile
-ROLES = ('coordinator', 'implementation', 'design', 'review', 'analysis')
 
 
 def profile_path(home):
     return state_dir(home) / 'profile.json'
 
 
-def validate_profile(profile, allow_retired=False):
-    version = profile.get('version') if isinstance(profile, dict) else None
-    if type(version) is int and version != 1:
-        raise SettingsError('Profile version ' + str(version) + ' is not supported by this guide version; '
-                            'use a compatible guide checkout. The profile was not changed')
-    if (not isinstance(profile, dict) or type(version) is not int
-            or set(profile) != {'version', 'agents', 'skip_ai', 'roles'}):
-        raise SettingsError('Unsupported local profile format; contents omitted. Check the file or restore it '
-                            'from the local backup, or move it aside and run apply --agents ...')
-    enabled = profile.get('agents')
-    if (not isinstance(enabled, list) or not enabled
-            or any(not isinstance(agent, str) or agent not in AGENTS for agent in enabled)
-            or len(set(enabled)) != len(enabled)):
-        raise SettingsError('Profile agents must be a nonempty unique selection')
-    if not isinstance(profile.get('skip_ai'), bool):
-        raise SettingsError('Profile skip_ai must be boolean')
-    roles = profile.get('roles')
-    if not isinstance(roles, dict) or set(roles) != set(ROLES):
-        raise SettingsError('Profile must define all supported roles')
-    for role, candidates in roles.items():
-        if not isinstance(candidates, list) or not candidates:
-            raise SettingsError('Each role needs at least one candidate: ' + role)
-        seen = set()
-        for target in candidates:
-            if not isinstance(target, dict) or set(target) != {'agent', 'model', 'effort'}:
-                raise SettingsError('Invalid role candidate: ' + role)
-            agent, model, effort = target['agent'], target['model'], target['effort']
-            has_valid_types = all(isinstance(value, str) for value in (agent, model, effort))
-            if not has_valid_types or agent not in enabled or effort not in ('medium', 'high'):
-                raise SettingsError('Candidate must use an enabled agent and supported policy model')
-            is_retired = model in RETIRED_MODELS.get(agent, ())
-            if is_retired and not allow_retired:
-                raise SettingsError('Retired policy model ' + agent + ':' + model
-                                    + '; rebuild the profile with apply --agents ...')
-            if not is_retired and model not in MODELS[agent]:
-                raise SettingsError('Candidate must use an enabled agent and supported policy model')
-            key = (agent, model)
-            if key in seen:
-                raise SettingsError('Duplicate role candidate: ' + role)
-            seen.add(key)
-    return profile
-
-
 def load_profile(home):
     path = profile_path(home)
     safe_path(path, home)
     if not path.is_file():
-        raise SettingsError('No local profile. First run: python3 manage.py apply --agents claude')
+        raise SettingsError('No local profile. Choose your tools in the README installation table '
+                            'and preview apply --agents ... --dry-run first.')
     try:
         saved = json.loads(path.read_text())
     except (ValueError, UnicodeError):
         raise SettingsError('Invalid local profile JSON; contents omitted')
     return validate_profile(upgrade_legacy_names(saved))
-
-
-def make_profile(agents, coordinator=None, coordinator_model=None, allow_fallback=False,
-                 skip_ai=False):
-    enabled = list(agents)
-    if not enabled or any(agent not in AGENTS for agent in enabled) or len(set(enabled)) != len(enabled):
-        raise SettingsError('Select unique agents from codex, claude, antigravity')
-    if coordinator is None:
-        if len(enabled) != 1:
-            raise SettingsError('Multiple agents require --coordinator')
-        coordinator = enabled[0]
-    if coordinator not in enabled:
-        raise SettingsError('Coordinator must be an enabled agent')
-    defaults = {'codex': 'astra', 'claude': 'opus', 'antigravity': 'hydrogen'}
-    primary = family_name(coordinator, coordinator_model) if coordinator_model else defaults[coordinator]
-    if primary not in MODELS[coordinator]:
-        raise SettingsError('Unsupported coordinator policy model')
-    # Routine work prefers Hydrogen; hard design work prefers Opus. Sonnet and Sol stay same-role alternatives.
-    implementation = next(agent for agent in ('antigravity', 'claude', 'codex') if agent in enabled)
-    reviewer = next(agent for agent in ('codex', 'claude', 'antigravity') if agent in enabled)
-    analyst = next(agent for agent in ('antigravity', 'claude', 'codex') if agent in enabled)
-    designer = next(agent for agent in ('claude', 'codex', 'antigravity') if agent in enabled)
-    def candidate(agent, model):
-        effort = 'medium' if model == 'sonnet' else 'high'
-        return {'agent': agent, 'model': model, 'effort': effort}
-    roles = {
-        'coordinator': [dict(candidate(coordinator, primary), effort='high')],
-        'implementation': [candidate(implementation, {'claude': 'sonnet', 'codex': 'sol', 'antigravity': 'hydrogen'}[implementation])],
-        'design': [candidate(designer, {'claude': 'opus', 'codex': 'sol', 'antigravity': 'hydrogen'}[designer])],
-        'review': [candidate(reviewer, {'claude': 'opus', 'codex': 'sol', 'antigravity': 'hydrogen'}[reviewer])],
-        'analysis': [candidate(analyst, {'claude': 'opus', 'codex': 'sol', 'antigravity': 'hydrogen'}[analyst])],
-    }
-    # Explicit opt-in approves only these same-provider alternatives, never another account.
-    fallbacks = {'fable': ['opus', 'sonnet'], 'opus': ['sonnet'],
-                 'astra': ['sol'], 'neon': ['hydrogen']}
-    if allow_fallback:
-        for role, targets in roles.items():
-            first = targets[0]
-            for model in fallbacks.get(first['model'], []):
-                target = candidate(first['agent'], model)
-                if role == 'coordinator':
-                    target['effort'] = 'high'
-                targets.append(target)
-    return validate_profile({'version': 1, 'agents': enabled, 'skip_ai': skip_ai, 'roles': roles})
 
 
 def recorded_agents(path):
@@ -230,32 +113,47 @@ def selected_bridges(home, agents):
     return configs
 
 
-def route(home, role, blocked_models=(), blocked_agents=()):
+def route(home, role, blocked_models=(), blocked_agents=(), **options):
     profile = load_profile(home)
-    for agent in blocked_agents:
-        if agent not in profile['agents']:
-            raise SettingsError('Blocked agent is not enabled')
-    blocked_keys = set()
-    for value in blocked_models:
-        agent, separator, model = value.partition(':')
-        model = family_name(agent, model)
-        if not separator or agent not in profile['agents'] or model not in MODELS[agent]:
-            raise SettingsError('Use an enabled agent:policy-model for --blocked-model')
-        blocked_keys.add(agent + ':' + model)
-    candidates = profile['roles'][role]
-    for index, target in enumerate(candidates):
-        key = target['agent'] + ':' + target['model']
-        if target['agent'] in blocked_agents or key in blocked_keys:
-            continue
-        result = {'role': role, 'target': target, 'fallback': index > 0,
-                  'launch_id_verified': False, 'launched': False,
-                  'handoff_required': index > 0,
-                  'important_decisions_require_review': index > 0}
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-        return True
-    print(json.dumps({'role': role, 'target': None, 'action': 'wait', 'launched': False,
-                      'reason': 'No permitted available candidate'}, indent=2))
-    return False
+    result = select_route(profile, role, blocked_models, blocked_agents, **options)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return result['target'] is not None
+
+
+def assess(home, role, review_focus, confirm, brief=False):
+    if role == 'review' and review_focus is None:
+        review_focus = 'general'
+    profile = load_profile(home)
+    report = check_catalog(profile, role, review_focus)
+    catalogs = report['catalogs']
+    if brief:
+        del report['catalogs']
+        report['catalog_sizes'] = {tool: len(data['models']) for tool, data in catalogs.items()}
+    if report['failed_agents']:
+        reason = 'partial' if catalogs else 'unavailable'
+        report.update(reason=reason, reassessment_due=True)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        failed = ', '.join(report['failed_agents'])
+        raise SettingsError(f'목록 조회 실패 ({failed}). 기존 평가 기록을 유지합니다. '
+                            'Orca와 해당 CLI를 확인하고 미확인 도구는 배정에서 제외하세요.')
+    name = role if review_focus is None else role + '-' + review_focus
+    path = state_dir(home) / 'assessments' / (name + '.json')
+    safe_path(path, home)
+    now = datetime.now(timezone.utc)
+    fingerprint = report['fingerprint']
+    reason = evaluation_reason(path, fingerprint, now)
+    if confirm is not None:
+        if confirm != fingerprint:
+            raise SettingsError('Assessment changed. Recheck this role before confirming.')
+        record = {'checked_at': now.isoformat(), 'fingerprint': fingerprint}
+        with locked(home):
+            safe_path(path, home)
+            if load_profile(home) != profile:
+                raise SettingsError('Profile changed during assessment. Recheck this role.')
+            atomic_write(path, (json.dumps(record) + '\n').encode())
+        reason = 'confirmed'
+    report.update(reason=reason, reassessment_due=reason not in ('current', 'confirmed'))
+    print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
 def update_agents(home):
@@ -312,16 +210,25 @@ def safe_path(path, boundary, allow_leaf_link=False):
             raise SettingsError('Parent is not a directory: ' + str(current))
 
 
+def managed_span(text, begin, end):
+    """Recognize entire LF or CRLF lines only, excluding the final line ending."""
+    pattern = rf'^(?:{re.escape(begin)}|{re.escape(end)})(?=\r?$)'
+    markers = list(re.finditer(pattern, text, re.MULTILINE))
+    if not markers:
+        return None
+    if len(markers) != 2 or markers[0].group() != begin or markers[1].group() != end:
+        raise SettingsError('Incomplete, duplicate or reversed managed markers')
+    return markers[0].start(), markers[1].end()
+
+
 def merge_block(original, fragment, begin=BEGIN, end_marker=END):
     block = begin + '\n' + fragment.rstrip() + '\n' + end_marker
-    if begin not in original and end_marker not in original:
-        return original + ('\n\n' if original and not original.endswith('\n') else '\n' if original else '') + block + '\n'
-    if original.count(begin) != 1 or original.count(end_marker) != 1:
-        raise SettingsError('Incomplete or duplicate agent-orchestration-guide markers')
-    start, end = original.index(begin), original.index(end_marker)
-    if end < start:
-        raise SettingsError('Reversed agent-orchestration-guide markers')
-    return original[:start] + block + original[end + len(end_marker):]
+    span = managed_span(original, begin, end_marker)
+    if span is None:
+        separator = '\n' if original and not original.endswith('\n') else ''
+        return original + separator + block + '\n'
+    start, finish = span
+    return original[:start] + block + original[finish:]
 
 
 def atomic_write(path, content, mode=0o600):
@@ -347,10 +254,31 @@ def changed_link(path, source):
     return True
 
 
+def preview_change(home, path, kind, value):
+    if kind == 'link':
+        print('  -> ' + str(value))
+        return
+    if kind != 'write' or path.parent == state_dir(home):
+        return
+    begin, end = BEGIN, END
+    if path == home / '.zshrc':
+        begin, end = SHELL_BEGIN, SHELL_END
+    # Show only the generated block. The surrounding file may contain secrets.
+    text = value.decode('utf-8')
+    span = managed_span(text, begin, end)
+    if span is None:
+        print('  관리 블록만 제거합니다.')
+        return
+    start, finish = span
+    print(text[start:finish])
+
+
 def apply_plan(home, plan, dry_run=False):
     """Back up all replaced paths locally, and roll back on a failed install."""
     for path, kind, value in plan:
         print(kind + ': ' + str(path))
+        if dry_run:
+            preview_change(home, path, kind, value)
     if dry_run or not plan:
         return None
     safe_path(state_dir(home) / 'backups', home)
@@ -389,6 +317,15 @@ def apply_plan(home, plan, dry_run=False):
     return backup
 
 
+def unmanaged_ai_marker(home):
+    # Older installs wrote a PATH block even with --skip-ai.
+    path = state_dir(home) / 'ai-unmanaged'
+    safe_path(path, home)
+    if path.exists() and (not path.is_file() or path.read_bytes() != b'skipped\n'):
+        raise SettingsError('Unexpected ai ownership marker: ' + str(path))
+    return path
+
+
 def install(home, root=ROOT, dry_run=False, skip_ai=None, agents=None, coordinator=None,
             coordinator_model=None, allow_fallback=None):
     home, root = home.resolve(), root.resolve()
@@ -402,8 +339,14 @@ def install(home, root=ROOT, dry_run=False, skip_ai=None, agents=None, coordinat
     else:
         profile = make_profile(agents, coordinator, coordinator_model, bool(allow_fallback), bool(skip_ai))
     skip_ai = profile['skip_ai']
+    print('선택한 CLI의 사용자 지침은 다른 프로젝트에도 적용됩니다.')
     print('Local selection: ' + json.dumps(profile, ensure_ascii=False))
     plan = []
+    marker = unmanaged_ai_marker(home)
+    if skip_ai and not previous_agents and not marker.exists():
+        plan.append((marker, 'write', b'skipped\n'))
+    elif not skip_ai and marker.exists():
+        plan.append((marker, 'remove', None))
     local_profile = profile_path(home)
     safe_path(local_profile, home)
     payload = (json.dumps(profile, ensure_ascii=False, indent=2) + '\n').encode()
@@ -463,6 +406,8 @@ def install(home, root=ROOT, dry_run=False, skip_ai=None, agents=None, coordinat
             plan.append((path, 'remove', None))
         elif path.exists() or path.is_symlink():
             raise SettingsError('Previously managed Claude skill changed; refusing cleanup: ' + str(path))
+    if skip_ai:
+        return apply_plan(home, plan, dry_run)
     shell = home / '.zshrc'
     safe_path(shell, home)
     if shell.exists() and not shell.is_file():
@@ -495,19 +440,21 @@ def status(home, root=ROOT, skip_ai=None):
             ok = ok and source.is_file() and os.access(source, os.X_OK)
         valid = valid and ok
         print(('OK ' if ok else 'MISSING/DIFFERENT ') + str(path))
-    shell = home / '.zshrc'
-    text = shell.read_text() if shell.is_file() else ''
-    block = SHELL_BEGIN + '\n' + SHELL_FRAGMENT.rstrip() + '\n' + SHELL_END
-    ok = text.count(SHELL_BEGIN) == text.count(SHELL_END) == 1 and block in text
-    valid = valid and ok
-    print(('OK ' if ok else 'MISSING/DIFFERENT ') + str(shell) + ' PATH bridge')
+    if not skip_ai:
+        shell = home / '.zshrc'
+        text = shell.read_text() if shell.is_file() else ''
+        block = SHELL_BEGIN + '\n' + SHELL_FRAGMENT.rstrip() + '\n' + SHELL_END
+        span = managed_span(text, SHELL_BEGIN, SHELL_END)
+        ok = span is not None and text[span[0]:span[1]] == block
+        valid = valid and ok
+        print(('OK ' if ok else 'MISSING/DIFFERENT ') + str(shell) + ' PATH bridge')
     configs = selected_bridges(home, profile['agents'])
     for relative in configs:
         path = home / relative
         text = path.read_text() if path.is_file() else ''
-        ok = (text.count(BEGIN) == text.count(END) == 1 and text.index(BEGIN) < text.index(END))
-        block = text[text.index(BEGIN):text.index(END)] if ok else ''
-        ok = ok and all(str(home / p) in block for p in [
+        span = managed_span(text, BEGIN, END)
+        block = text[span[0]:span[1]] if span else ''
+        ok = all(str(home / p) in block for p in [
             '.agents/instructions/agent-orchestration-guide.md', '.agents/skills/agent-team-guide/SKILL.md'])
         ok = ok and str(profile_path(home)) in block
         ok = ok and PROJECT_RECORDS_RULE.rstrip() in block and '.agents/notes/' not in block
@@ -517,15 +464,13 @@ def status(home, root=ROOT, skip_ai=None):
 
 
 def remove_block(original, begin, end):
-    if begin not in original and end not in original:
+    span = managed_span(original, begin, end)
+    if span is None:
         return original
-    if original.count(begin) != 1 or original.count(end) != 1:
-        raise SettingsError('Incomplete or duplicate managed markers')
-    start, finish = original.index(begin), original.index(end)
-    if finish < start:
-        raise SettingsError('Reversed managed markers')
-    finish += len(end)
-    if original[finish:finish + 1] == '\n':
+    start, finish = span
+    if original.startswith('\r\n', finish):
+        finish += 2
+    elif original.startswith('\n', finish):
         finish += 1
     return original[:start] + original[finish:]
 
@@ -558,6 +503,10 @@ def uninstall(home, root=ROOT, dry_run=False):
     home, root = home.resolve(), root.resolve()
     agents = installed_agents(home, root)
     plan = []
+    marker = unmanaged_ai_marker(home)
+    clean_ai = bool(agents) and not marker.exists()
+    if marker.exists():
+        plan.append((marker, 'remove', None))
     sources = [
         ('.agents/skills/agent-team-guide', 'skills/agent-team-guide'),
         ('.claude/skills/agent-team-guide', 'skills/agent-team-guide'),
@@ -568,6 +517,8 @@ def uninstall(home, root=ROOT, dry_run=False):
         sources = [(relative, source) for relative, source in sources
                    if relative != '.claude/skills/agent-team-guide']
     for relative, source in sources:
+        if relative == '.local/bin/ai' and not clean_ai:
+            continue
         path = home / relative
         safe_path(path, home, allow_leaf_link=True)
         if path.is_symlink() and path.resolve() == root / source:
@@ -579,7 +530,8 @@ def uninstall(home, root=ROOT, dry_run=False):
     for agent in agents:
         for relative in managed_bridges(agent):
             plan.extend(block_removal(home, relative, BEGIN, END))
-    plan.extend(block_removal(home, '.zshrc', SHELL_BEGIN, SHELL_END))
+    if clean_ai:
+        plan.extend(block_removal(home, '.zshrc', SHELL_BEGIN, SHELL_END))
     local_profile = profile_path(home)
     safe_path(local_profile, home)
     if local_profile.exists():
@@ -682,6 +634,14 @@ def main():
     routing.add_argument('--role', choices=ROLES, required=True)
     routing.add_argument('--blocked-model', action='append', default=[])
     routing.add_argument('--blocked-agent', action='append', choices=AGENTS, default=[])
+    routing.add_argument('--agent', choices=AGENTS, help='Restrict to one approved tool')
+    routing.add_argument('--implementer', choices=AGENTS, help='Tool used for the change under review')
+    routing.add_argument('--review-focus', choices=REVIEW_FOCUSES, help='Review scope for a new independent session')
+    assessment = sub.add_parser('assess', help='Check selected Orca model catalogs for changes')
+    assessment.add_argument('--role', choices=ROLES, required=True)
+    assessment.add_argument('--review-focus', choices=REVIEW_FOCUSES)
+    assessment.add_argument('--brief', action='store_true', help='Show counts instead of full model catalogs')
+    assessment.add_argument('--confirm', metavar='FINGERPRINT', help='Record a completed evaluation locally')
     sub.add_parser('update', help='Update only selected agent CLIs')
     sub.add_parser('profile', help='Show local selection and authorized candidates')
     args = parser.parse_args()
@@ -690,8 +650,13 @@ def main():
         if args.command == 'profile':
             print(json.dumps(load_profile(home), ensure_ascii=False, indent=2))
             return 0
+        if args.command == 'assess':
+            assess(home, args.role, args.review_focus, args.confirm, args.brief)
+            return 0
         if args.command == 'route':
-            return 0 if route(home, args.role, args.blocked_model, args.blocked_agent) else 1
+            selected = route(home, args.role, args.blocked_model, args.blocked_agent,
+                             agent=args.agent, implementer=args.implementer, review_focus=args.review_focus)
+            return 0 if selected else 1
         if args.command == 'update':
             return 0 if update_agents(home) else 1
         if args.command == 'status':

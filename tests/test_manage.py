@@ -169,6 +169,62 @@ class SettingsTests(unittest.TestCase):
         self.install( dry_run=True)
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_dry_run_shows_generated_blocks_without_existing_text(self):
+        shell = self.home / '.zshrc'
+        shell.write_text('export PRIVATE_EXAMPLE=not_for_display\n')
+        config = self.home / '.claude/CLAUDE.md'
+        config.parent.mkdir()
+        config.write_text('private instruction\n')
+        before = self.snapshot(self.home)
+        with patch('builtins.print') as output:
+            self.install(dry_run=True)
+        text = '\n'.join(call.args[0] for call in output.call_args_list)
+        self.assertIn(settings.SHELL_FRAGMENT, text)
+        self.assertIn(settings.PROJECT_RECORDS_RULE, text)
+        self.assertNotIn('private instruction', text)
+        self.assertNotIn('not_for_display', text)
+        self.assertEqual(before, self.snapshot(self.home))
+
+    def test_similar_markers_survive_apply_status_and_uninstall(self):
+        shell = self.home / '.zshrc'
+        original = (b'# BEGIN agent-orchestration-guide-local\r\nexport LOCAL=1\r\n'
+                    b'# END agent-orchestration-guide-local\r\n')
+        shell.write_bytes(original)
+        config = self.home / '.codex/AGENTS.md'
+        config.parent.mkdir()
+        notes = f'Example: {settings.BEGIN}\n{settings.END} in prose\n'
+        config.write_text(notes)
+        settings.git(self.root, 'init', '-b', 'main')
+        self.assertIsNone(settings.uninstall(self.home, self.root))
+        self.install()
+        self.assertTrue(shell.read_bytes().startswith(original))
+        self.assertTrue(settings.status(self.home, self.root))
+        self.assertIsNone(self.install())
+        settings.uninstall(self.home, self.root)
+        self.assertEqual(shell.read_bytes(), original)
+        self.assertEqual(config.read_text(), notes)
+
+    def test_crlf_markers_and_missing_last_newline(self):
+        for ending in ('\r\n', '\n', ''):
+            block = settings.BEGIN + '\r\nold\r\n' + settings.END + ending
+            original = 'mine\r\n' + block
+            changed = settings.merge_block(original, 'new')
+            self.assertIn('new', changed)
+            self.assertEqual(settings.remove_block(changed, settings.BEGIN, settings.END), 'mine\r\n')
+
+    def test_ambiguous_shell_markers_refuse_both_operations(self):
+        self.install()
+        start, end = settings.SHELL_BEGIN, settings.SHELL_END
+        shell = self.home / '.zshrc'
+        for markers in ([end, start], [start, start, end], [start, end + '-local'], [end]):
+            shell.write_text('\n'.join(markers))
+            before = self.snapshot(self.home)
+            with self.assertRaises(settings.SettingsError):
+                self.install()
+            with self.assertRaises(settings.SettingsError):
+                settings.uninstall(self.home, self.root)
+            self.assertEqual(before, self.snapshot(self.home))
+
     def test_external_instruction_symlink_refused_before_changes(self):
         other = self.base / 'external'
         other.write_text('do not modify')
@@ -344,11 +400,54 @@ class SettingsTests(unittest.TestCase):
         command = self.home / '.local/bin/ai'
         command.parent.mkdir(parents=True)
         command.write_text('existing ai')
-        self.install( skip_ai=True)
+        self.install(skip_ai=True)
+        self.assertFalse((self.home / '.zshrc').exists())
         settings.git(self.root, 'init', '-b', 'main')
         self.assertTrue(settings.status(self.home, self.root, skip_ai=True))
         settings.uninstall(self.home, self.root)
         self.assertEqual(command.read_text(), 'existing ai')
+
+    def test_skip_ai_never_visits_linked_personal_paths_on_uninstall(self):
+        other = self.base / 'personal'
+        other.mkdir()
+        (other / 'shell').write_text('private settings')
+        (self.home / '.zshrc').symlink_to(other / 'shell')
+        (self.home / '.local').symlink_to(other, target_is_directory=True)
+        self.install(skip_ai=True)
+        settings.install(self.home, self.root)
+        before = self.snapshot(self.home)
+        settings.uninstall(self.home, self.root, dry_run=True)
+        self.assertEqual(before, self.snapshot(self.home))
+        settings.uninstall(self.home, self.root)
+        self.assertIsNone(settings.uninstall(self.home, self.root))
+        self.assertEqual((self.home / '.zshrc').read_text(), 'private settings')
+        self.assertTrue((self.home / '.zshrc').is_symlink())
+        self.assertEqual(list(other.iterdir()), [other / 'shell'])
+
+    def test_skip_ai_preserves_user_links_even_if_targets_match(self):
+        link = self.home / '.local/bin/ai'
+        link.parent.mkdir(parents=True)
+        link.symlink_to(self.root / 'bin/ai')
+        self.install(skip_ai=True)
+        settings.uninstall(self.home, self.root)
+        self.assertTrue(link.is_symlink())
+
+    def test_enabling_then_skipping_ai_keeps_cleanup_responsibility(self):
+        self.install(skip_ai=True)
+        self.install(skip_ai=False)
+        self.install(skip_ai=True)
+        link = self.home / '.local/bin/ai'
+        self.assertTrue(link.is_symlink())
+        settings.uninstall(self.home, self.root)
+        self.assertFalse(link.is_symlink())
+        self.assertNotIn(settings.SHELL_BEGIN, (self.home / '.zshrc').read_text())
+
+    def test_legacy_skip_ai_with_only_path_block_is_cleaned_up(self):
+        self.install()
+        (self.home / '.local/bin/ai').unlink()
+        settings.install(self.home, self.root, skip_ai=True)
+        settings.uninstall(self.home, self.root)
+        self.assertNotIn(settings.SHELL_BEGIN, (self.home / '.zshrc').read_text())
 
     def test_uninstall_failure_rolls_back_links_and_instructions(self):
         self.install()
@@ -488,17 +587,12 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(profile['roles']['review'][0]['agent'], 'codex')
         self.assertNotIn('antigravity', json.dumps(profile))
 
-    def test_mixed_profile_prefers_hydrogen_for_routine_and_opus_for_design(self):
-        profile = settings.make_profile(['codex', 'claude', 'antigravity'], coordinator='codex')
-        implementation = profile['roles']['implementation'][0]
-        design = profile['roles']['design'][0]
-        self.assertEqual((implementation['agent'], implementation['model']), ('antigravity', 'hydrogen'))
-        self.assertEqual((design['agent'], design['model']), ('claude', 'opus'))
-        claude_only = settings.make_profile(['claude'])
-        self.assertEqual(claude_only['roles']['implementation'][0]['model'], 'sonnet')
-        codex_and_claude = settings.make_profile(['codex', 'claude'], coordinator='codex')
-        self.assertEqual(codex_and_claude['roles']['implementation'][0]['model'], 'sonnet')
-        self.assertEqual(codex_and_claude['roles']['design'][0]['model'], 'opus')
+    def test_mixed_profile_registers_one_primary_per_enabled_tool(self):
+        profile = settings.make_profile(list(settings.AGENTS), coordinator='codex')
+        roles = profile['roles']
+        self.assertEqual([item['model'] for item in roles['implementation']], ['sol', 'sonnet', 'helium'])
+        self.assertEqual([item['model'] for item in roles['design']], ['astra', 'opus', 'neon'])
+        self.assertEqual(len(roles['coordinator']), 1)
 
     def test_fable_opt_in_has_ordered_fallback_and_uninstall_removes_profile(self):
         settings.install(self.home, self.root, agents=['claude'], coordinator_model='fable', allow_fallback=True)
@@ -513,7 +607,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual([target['model'] for target in profile['roles']['coordinator']],
                          ['neon', 'hydrogen'])
         self.assertTrue(all(target['effort'] == 'high' for target in profile['roles']['coordinator']))
-        self.assertEqual(profile['roles']['design'][0]['model'], 'hydrogen')
+        self.assertEqual(profile['roles']['design'][0]['model'], 'neon')
         with self.assertRaises(settings.SettingsError):
             settings.make_profile(['antigravity'], coordinator_model='argon')
         retired = settings.make_profile(['antigravity'])
@@ -562,12 +656,12 @@ class SettingsTests(unittest.TestCase):
         settings.install(self.home, self.root, agents=['claude'])
         path = settings.profile_path(self.home)
         saved = json.loads(path.read_text())
-        saved['version'] = 2
+        saved['version'] = 3
         path.write_text(json.dumps(saved))
         before = path.read_bytes()
         with self.assertRaises(settings.SettingsError) as refused:
             settings.install(self.home, self.root, agents=['claude'])
-        self.assertIn('Profile version 2 is not supported', str(refused.exception))
+        self.assertIn('Profile version 3 is not supported', str(refused.exception))
         del saved['version']
         path.write_text(json.dumps(saved))
         with self.assertRaises(settings.SettingsError) as malformed:
@@ -754,12 +848,28 @@ class SettingsTests(unittest.TestCase):
         self.assertFalse(result['handoff_required'])
         self.assertFalse(result['important_decisions_require_review'])
 
-    def test_design_prefers_codex_sol_over_antigravity(self):
-        profile = settings.make_profile(['codex', 'antigravity'], coordinator='codex')
-        self.assertEqual(profile['roles']['design'],
-                         [{'agent': 'codex', 'model': 'sol', 'effort': 'high'}])
-        profile = settings.make_profile(['antigravity', 'codex', 'claude'], coordinator='codex')
-        self.assertEqual(profile['roles']['design'][0]['agent'], 'claude')
+    def test_reapply_preserves_legacy_order_and_rebuild_requires_agents(self):
+        self.install()
+        path = settings.profile_path(self.home)
+        hydrogen = {'agent': 'antigravity', 'model': 'hydrogen', 'effort': 'high'}
+        opus = {'agent': 'claude', 'model': 'opus', 'effort': 'high'}
+        sol = {'agent': 'codex', 'model': 'sol', 'effort': 'high'}
+        legacy = {'version': 1, 'agents': list(settings.AGENTS), 'skip_ai': False,
+                  'roles': {'coordinator': [sol], 'implementation': [hydrogen, sol],
+                            'design': [opus], 'review': [sol], 'analysis': [hydrogen]}}
+        path.write_text(json.dumps(legacy))
+        settings.install(self.home, self.root)
+        self.assertEqual(settings.load_profile(self.home), legacy)
+        self.assertEqual(self.routed_model('implementation', []), 'hydrogen')
+        self.assertEqual(self.routed_model('implementation', ['antigravity:hydrogen']), 'sol')
+        self.assertEqual(self.routed_model('design', []), 'opus')
+        with patch('builtins.print') as output:
+            settings.route(self.home, 'review', implementer='codex', review_focus='hard')
+        self.assertEqual(json.loads(output.call_args.args[0])['target'], sol)
+        self.install(dry_run=True)
+        self.assertEqual(settings.load_profile(self.home), legacy)
+        self.install()
+        self.assertEqual(settings.load_profile(self.home)['version'], 2)
 
     def test_doctor_detects_shadowing_ai_command(self):
         self.install()

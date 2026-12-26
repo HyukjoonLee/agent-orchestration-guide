@@ -6,6 +6,8 @@
 
 clone은 파일을 내려받는 단계입니다. `apply`를 실행해야 지침·스킬·명령이 연결됩니다. 이 설치는 에이전트 CLI·Orca 설치, 로그인, 모델 접근 권한, 실행 중인 세션 이전을 대신하지 않습니다.
 
+> **실습 프로젝트 밖에도 적용됩니다.** Orca 스킬과 이 가이드의 설정은 사용자 홈에 설치합니다. `apply`는 선택한 CLI의 새 세션이 모든 프로젝트에서 [공통 지침](../instructions/common.md)과 로컬 프로필을 참조하도록 합니다. 여기에는 팀 배정과 세션 기록을 Git에 올리지 않는 규칙이 포함됩니다. `--dry-run`으로 경로와 추가할 블록을 확인한 후 적용하세요. [해제 절차](#해제)는 가이드가 관리하는 부분만 제거합니다.
+
 ## 1. Orca 설치와 CLI 등록
 
 공식 링크 확인일: **2026-11-14**. 이 문서의 설치 명령은 안내용이며 작성 과정에서 앱을 새로 설치하거나 업데이트하지 않았습니다.
@@ -25,7 +27,10 @@ brew install --cask stablyai/orca/orca
 ```bash
 command -v orca
 orca --version
+orca agent models --help
 ```
+
+Orca 1.4.323에서 `agent models`의 도움말과 목록 조회를 확인했습니다. 지원하지 않으면 [모델 선택 안내](model-selection.md)에 따라 해당 CLI에서 직접 확인하세요. 버전 번호만으로 기능 지원을 추정하지 마세요.
 
 `orca`를 찾지 못하면 앱의 CLI 등록과 새 터미널의 PATH를 확인하세요. 이 가이드의 명령은 macOS 일반 설치 기준입니다. 다른 운영체제나 개발 빌드의 실행 파일 이름을 그대로 적용하지 않습니다.
 
@@ -47,12 +52,12 @@ Orca에서 사용할 도구로 세션을 열 수 있는지 확인하세요. 실�
 
 Orca의 `orca-cli`·`orchestration`은 실제 작업 배정과 진행 관리를 위한 실행 가이드입니다. 이 레포의 `agent-team-guide`는 역할·검증 기준을 정하는 정책이며 실행 스킬을 대체하지 않습니다. [공식 스킬 안내](https://orca.dev/docs/cli/skills)
 
-로컬 Orca **1.4.258**에서 아래 설치 명령의 도움말과 두 가이드 조회를 확인했습니다. 설치 쓰기 작업은 실행하지 않았습니다. 사용하는 버전의 도움말이 다르면 그 버전의 안내를 우선하세요.
+Orca **1.4.323**에서 설치 도움말, 대상별 미리 보기와 두 가이드 조회를 확인했습니다. 실제 설치 쓰기는 실행하지 않았습니다. 아래는 Claude Code를 선택한 예시입니다. **두 설치 명령의 `--agent` 값**을 사용할 도구로 바꾸세요. `codex`, `claude`, `antigravity` 중 여러 개면 `claude,codex`처럼 쉼표로 연결합니다. 생략하면 Orca가 감지한 다른 도구까지 포함될 수 있습니다. 공유 스킬 원본은 `~/.agents/skills`에 설치됩니다.
 
 ```bash
 orca skills install --help
-orca skills install --skill orca-cli --skill orchestration --dry-run
-orca skills install --skill orca-cli --skill orchestration
+orca skills install --skill orca-cli --skill orchestration --agent claude --dry-run
+orca skills install --skill orca-cli --skill orchestration --agent claude
 orca skills get orca-cli
 orca skills get orchestration
 ```
@@ -85,7 +90,7 @@ python3 manage.py apply --agents claude
 python3 manage.py status
 ```
 
-`python3`가 3.9 미만이면 설치된 `python3.12` 같은 지원 버전으로 위 명령을 실행합니다. 설치된 `ai` 명령은 `python3`가 3.9 미만이면 PATH에서 `python3.99`부터 `python3.9`까지의 고정된 이름을 높은 버전부터 찾습니다. `--dry-run`은 예정된 파일 작업을 출력하고 홈을 수정하지 않습니다. 설치 후 새 터미널을 열고 새 에이전트 세션에서 지침을 읽게 하세요. 진행 중인 세션에 자동 반영됐다고 가정하지 않습니다. 새 터미널에서 이 레포로 다시 이동해 `python3 manage.py doctor`를 실행하세요. 기존 터미널은 변경된 PATH를 아직 읽지 않아 설치 직후 `ai: MISSING`을 표시할 수 있습니다.
+`python3`가 3.9 미만이면 설치된 `python3.12` 같은 지원 버전으로 위 명령을 실행합니다. 설치된 `ai` 명령은 `python3`가 3.9 미만이면 PATH에서 `python3.99`부터 `python3.9`까지의 고정된 이름을 높은 버전부터 찾습니다. `--dry-run`은 예정 경로, 링크 대상과 새로 기록할 관리 블록을 출력합니다. 기존 개인 지침 본문은 표시하지 않으며 홈을 수정하지 않습니다. 출력에 개인 경로가 포함되므로 외부 공유에 주의하세요. 설치 후 새 터미널을 열고 새 에이전트 세션에서 지침을 읽게 하세요. 진행 중인 세션에 자동 반영됐다고 가정하지 않습니다. 새 터미널에서 이 레포로 다시 이동해 `python3 manage.py doctor`를 실행하세요. 기존 터미널은 변경된 PATH를 아직 읽지 않아 설치 직후 `ai: MISSING`을 표시할 수 있습니다.
 
 | 설치 대상 | 연결되는 원본 또는 동작 |
 |---|---|
@@ -96,7 +101,7 @@ python3 manage.py status
 | `~/.codex/AGENTS.md`, `~/.claude/CLAUDE.md`, `~/.gemini/GEMINI.md` | 선택한 도구에만 가이드·로컬 프로필 참조 블록 추가 |
 | 비어 있지 않은 `~/.codex/AGENTS.override.md` | Codex 선택 시 같은 참조 블록 추가 |
 | `~/.agents/state/agent-orchestration-guide/profile.json` | 도구 선택·역할별 모델·허용 대체 순서·skip-ai 저장 |
-| `~/.zshrc` | `.local/bin` PATH 관리 블록 추가 |
+| `~/.zshrc` | `ai` 설치 시 `.local/bin` PATH 관리 블록 추가 |
 
 관리 블록 이름은 `agent-orchestration-guide`입니다. 기존 `agent-settings` 블록·공통 정책 경로는 대체하지 않습니다. 함께 설치하면 두 지침이 읽힐 수 있습니다. 기존 개인 정책을 유지할지 공유판 재현 프로필을 사용할지 시작 요청에 명시하세요. 물리적 파일 보존이 정책 충돌의 자동 해결을 뜻하지는 않습니다.
 
@@ -132,7 +137,7 @@ python3 manage.py profile
 
 ## 이미 ai 명령이 있다면
 
-`--skip-ai`로 새 `ai` 링크 생성을 건너뛸 수 있습니다. 이때도 셸의 PATH 관리 블록은 추가합니다. 이후 명령은 가이드 폴더에서 `ai` 대신 `python3 manage.py`를 사용하세요.
+`--skip-ai`로 새 `ai` 링크 생성을 건너뛸 수 있습니다. 이때 `.zshrc`도 수정하지 않습니다. 이미 설치된 링크나 PATH 블록은 그대로 둡니다. 이후 명령은 가이드 폴더에서 `ai` 대신 `python3 manage.py`를 사용하세요.
 
 ```bash
 python3 manage.py apply --agents claude --skip-ai --dry-run
@@ -140,7 +145,7 @@ python3 manage.py apply --agents claude --skip-ai
 python3 manage.py status
 ```
 
-이 선택은 로컬 프로필에 저장되어 다음 apply/status에서도 유지됩니다. 설치기는 `~/.local/bin/ai`의 비관리 파일과 충돌하면 중단합니다. 다른 폴더에 있는 동명 명령은 새 PATH에서 우선순위가 바뀔 수 있습니다. 이미 이 가이드의 ai 링크가 있다면 `--skip-ai`는 그 링크를 제거하지 않습니다. 설치기에서 셸 함수·별칭은 삭제하지 않습니다. 같은 이름의 함수·별칭이 있다면 사용자가 정의를 확인하고 새 터미널에서 실행 파일이 선택되는지 점검해야 합니다.
+이 선택은 로컬 프로필에 저장되어 다음 apply/status에서도 유지됩니다. 설치기는 `~/.local/bin/ai`의 비관리 파일과 충돌하면 중단합니다. 다른 폴더에 있는 동명 명령은 새 PATH에서 우선순위가 바뀔 수 있습니다. 설치기에서 셸 함수·별칭은 삭제하지 않습니다. 같은 이름의 함수·별칭이 있다면 사용자가 정의를 확인하고 새 터미널에서 실행 파일이 선택되는지 점검해야 합니다.
 
 `.local/bin`은 일반 환경에서 PATH 앞에 추가됩니다. 활성 가상환경의 실행 경로가 PATH에 있으면 그 우선순위를 보존합니다. 이 처리는 `ai`뿐 아니라 `.local/bin`의 다른 명령 선택에도 영향을 줄 수 있습니다.
 

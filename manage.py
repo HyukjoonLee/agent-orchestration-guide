@@ -69,7 +69,8 @@ def load_profile(home):
     path = profile_path(home)
     safe_path(path, home)
     if not path.is_file():
-        raise SettingsError('No local profile. First run: python3 manage.py apply --agents claude')
+        raise SettingsError('No local profile. Choose your tools in the README installation table '
+                            'and preview apply --agents ... --dry-run first.')
     try:
         saved = json.loads(path.read_text())
     except (ValueError, UnicodeError):
@@ -198,16 +199,25 @@ def safe_path(path, boundary, allow_leaf_link=False):
             raise SettingsError('Parent is not a directory: ' + str(current))
 
 
+def managed_span(text, begin, end):
+    """Recognize entire LF or CRLF lines only, excluding the final line ending."""
+    pattern = rf'^(?:{re.escape(begin)}|{re.escape(end)})(?=\r?$)'
+    markers = list(re.finditer(pattern, text, re.MULTILINE))
+    if not markers:
+        return None
+    if len(markers) != 2 or markers[0].group() != begin or markers[1].group() != end:
+        raise SettingsError('Incomplete, duplicate or reversed managed markers')
+    return markers[0].start(), markers[1].end()
+
+
 def merge_block(original, fragment, begin=BEGIN, end_marker=END):
     block = begin + '\n' + fragment.rstrip() + '\n' + end_marker
-    if begin not in original and end_marker not in original:
-        return original + ('\n\n' if original and not original.endswith('\n') else '\n' if original else '') + block + '\n'
-    if original.count(begin) != 1 or original.count(end_marker) != 1:
-        raise SettingsError('Incomplete or duplicate agent-orchestration-guide markers')
-    start, end = original.index(begin), original.index(end_marker)
-    if end < start:
-        raise SettingsError('Reversed agent-orchestration-guide markers')
-    return original[:start] + block + original[end + len(end_marker):]
+    span = managed_span(original, begin, end_marker)
+    if span is None:
+        separator = '\n' if original and not original.endswith('\n') else ''
+        return original + separator + block + '\n'
+    start, finish = span
+    return original[:start] + block + original[finish:]
 
 
 def atomic_write(path, content, mode=0o600):
@@ -233,10 +243,31 @@ def changed_link(path, source):
     return True
 
 
+def preview_change(home, path, kind, value):
+    if kind == 'link':
+        print('  -> ' + str(value))
+        return
+    if kind != 'write' or path == profile_path(home):
+        return
+    begin, end = BEGIN, END
+    if path == home / '.zshrc':
+        begin, end = SHELL_BEGIN, SHELL_END
+    # Show only the generated block. The surrounding file may contain secrets.
+    text = value.decode('utf-8')
+    span = managed_span(text, begin, end)
+    if span is None:
+        print('  관리 블록만 제거합니다.')
+        return
+    start, finish = span
+    print(text[start:finish])
+
+
 def apply_plan(home, plan, dry_run=False):
     """Back up all replaced paths locally, and roll back on a failed install."""
     for path, kind, value in plan:
         print(kind + ': ' + str(path))
+        if dry_run:
+            preview_change(home, path, kind, value)
     if dry_run or not plan:
         return None
     safe_path(state_dir(home) / 'backups', home)
@@ -288,6 +319,7 @@ def install(home, root=ROOT, dry_run=False, skip_ai=None, agents=None, coordinat
     else:
         profile = make_profile(agents, coordinator, coordinator_model, bool(allow_fallback), bool(skip_ai))
     skip_ai = profile['skip_ai']
+    print('선택한 CLI의 사용자 지침은 다른 프로젝트에도 적용됩니다.')
     print('Local selection: ' + json.dumps(profile, ensure_ascii=False))
     plan = []
     local_profile = profile_path(home)
@@ -349,6 +381,8 @@ def install(home, root=ROOT, dry_run=False, skip_ai=None, agents=None, coordinat
             plan.append((path, 'remove', None))
         elif path.exists() or path.is_symlink():
             raise SettingsError('Previously managed Claude skill changed; refusing cleanup: ' + str(path))
+    if skip_ai:
+        return apply_plan(home, plan, dry_run)
     shell = home / '.zshrc'
     safe_path(shell, home)
     if shell.exists() and not shell.is_file():
@@ -381,19 +415,21 @@ def status(home, root=ROOT, skip_ai=None):
             ok = ok and source.is_file() and os.access(source, os.X_OK)
         valid = valid and ok
         print(('OK ' if ok else 'MISSING/DIFFERENT ') + str(path))
-    shell = home / '.zshrc'
-    text = shell.read_text() if shell.is_file() else ''
-    block = SHELL_BEGIN + '\n' + SHELL_FRAGMENT.rstrip() + '\n' + SHELL_END
-    ok = text.count(SHELL_BEGIN) == text.count(SHELL_END) == 1 and block in text
-    valid = valid and ok
-    print(('OK ' if ok else 'MISSING/DIFFERENT ') + str(shell) + ' PATH bridge')
+    if not skip_ai:
+        shell = home / '.zshrc'
+        text = shell.read_text() if shell.is_file() else ''
+        block = SHELL_BEGIN + '\n' + SHELL_FRAGMENT.rstrip() + '\n' + SHELL_END
+        span = managed_span(text, SHELL_BEGIN, SHELL_END)
+        ok = span is not None and text[span[0]:span[1]] == block
+        valid = valid and ok
+        print(('OK ' if ok else 'MISSING/DIFFERENT ') + str(shell) + ' PATH bridge')
     configs = selected_bridges(home, profile['agents'])
     for relative in configs:
         path = home / relative
         text = path.read_text() if path.is_file() else ''
-        ok = (text.count(BEGIN) == text.count(END) == 1 and text.index(BEGIN) < text.index(END))
-        block = text[text.index(BEGIN):text.index(END)] if ok else ''
-        ok = ok and all(str(home / p) in block for p in [
+        span = managed_span(text, BEGIN, END)
+        block = text[span[0]:span[1]] if span else ''
+        ok = all(str(home / p) in block for p in [
             '.agents/instructions/agent-orchestration-guide.md', '.agents/skills/agent-team-guide/SKILL.md'])
         ok = ok and str(profile_path(home)) in block
         ok = ok and PROJECT_RECORDS_RULE.rstrip() in block and '.agents/notes/' not in block
@@ -403,15 +439,13 @@ def status(home, root=ROOT, skip_ai=None):
 
 
 def remove_block(original, begin, end):
-    if begin not in original and end not in original:
+    span = managed_span(original, begin, end)
+    if span is None:
         return original
-    if original.count(begin) != 1 or original.count(end) != 1:
-        raise SettingsError('Incomplete or duplicate managed markers')
-    start, finish = original.index(begin), original.index(end)
-    if finish < start:
-        raise SettingsError('Reversed managed markers')
-    finish += len(end)
-    if original[finish:finish + 1] == '\n':
+    start, finish = span
+    if original.startswith('\r\n', finish):
+        finish += 2
+    elif original.startswith('\n', finish):
         finish += 1
     return original[:start] + original[finish:]
 

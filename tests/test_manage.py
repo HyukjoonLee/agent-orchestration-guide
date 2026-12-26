@@ -169,6 +169,61 @@ class SettingsTests(unittest.TestCase):
         self.install( dry_run=True)
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_dry_run_shows_generated_blocks_without_existing_text(self):
+        shell = self.home / '.zshrc'
+        shell.write_text('export PRIVATE_EXAMPLE=not_for_display\n')
+        config = self.home / '.claude/CLAUDE.md'
+        config.parent.mkdir()
+        config.write_text('private instruction\n')
+        before = self.snapshot(self.home)
+        with patch('builtins.print') as output:
+            self.install(dry_run=True)
+        text = '\n'.join(call.args[0] for call in output.call_args_list)
+        self.assertIn(settings.SHELL_FRAGMENT, text)
+        self.assertIn(settings.PROJECT_RECORDS_RULE, text)
+        self.assertNotIn('private instruction', text)
+        self.assertNotIn('not_for_display', text)
+        self.assertEqual(before, self.snapshot(self.home))
+
+    def test_similar_markers_survive_apply_status_and_uninstall(self):
+        shell = self.home / '.zshrc'
+        original = (b'# BEGIN agent-orchestration-guide-local\r\nexport LOCAL=1\r\n'
+                    b'# END agent-orchestration-guide-local\r\n')
+        shell.write_bytes(original)
+        config = self.home / '.codex/AGENTS.md'
+        config.parent.mkdir()
+        notes = f'Example: {settings.BEGIN}\n{settings.END} in prose\n'
+        config.write_text(notes)
+        settings.git(self.root, 'init', '-b', 'main')
+        self.assertIsNone(settings.uninstall(self.home, self.root))
+        self.install()
+        self.assertTrue(shell.read_bytes().startswith(original))
+        self.assertTrue(settings.status(self.home, self.root))
+        self.assertIsNone(self.install())
+        settings.uninstall(self.home, self.root)
+        self.assertEqual(shell.read_bytes(), original)
+        self.assertEqual(config.read_text(), notes)
+
+    def test_crlf_markers_and_missing_last_newline(self):
+        for ending in ('\r\n', '\n', ''):
+            block = settings.BEGIN + '\r\nold\r\n' + settings.END + ending
+            original = 'mine\r\n' + block
+            changed = settings.merge_block(original, 'new')
+            self.assertIn('new', changed)
+            self.assertEqual(settings.remove_block(changed, settings.BEGIN, settings.END), 'mine\r\n')
+
+    def test_ambiguous_shell_markers_refuse_both_operations(self):
+        start, end = settings.SHELL_BEGIN, settings.SHELL_END
+        shell = self.home / '.zshrc'
+        for markers in ([end, start], [start, start, end], [start, end + '-local'], [end]):
+            shell.write_text('\n'.join(markers))
+            before = self.snapshot(self.home)
+            with self.assertRaises(settings.SettingsError):
+                self.install()
+            with self.assertRaises(settings.SettingsError):
+                settings.uninstall(self.home, self.root)
+            self.assertEqual(before, self.snapshot(self.home))
+
     def test_external_instruction_symlink_refused_before_changes(self):
         other = self.base / 'external'
         other.write_text('do not modify')
@@ -345,6 +400,7 @@ class SettingsTests(unittest.TestCase):
         command.parent.mkdir(parents=True)
         command.write_text('existing ai')
         self.install( skip_ai=True)
+        self.assertFalse((self.home / '.zshrc').exists())
         settings.git(self.root, 'init', '-b', 'main')
         self.assertTrue(settings.status(self.home, self.root, skip_ai=True))
         settings.uninstall(self.home, self.root)

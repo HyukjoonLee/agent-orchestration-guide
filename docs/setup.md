@@ -81,16 +81,43 @@ git clone <복사한 저장소 주소> agent-orchestration-guide
 cd agent-orchestration-guide
 ```
 
-계정 토큰을 clone 주소에 넣거나 설정 파일에 기록하지 마세요. [구성별 미리 보기](../README.md#설치해서-사용하기)에서 사용할 도구를 고릅니다. 아래는 Claude Code를 선택한 한 가지 예시입니다. 첫 설치에는 `--agents`가 필수이며, 설치된 실행 파일을 보고 구독을 추정하지 않습니다.
+계정 토큰을 clone 주소에 넣거나 설정 파일에 기록하지 마세요.
+
+### 도구별 설정 미리 보기
+
+**이미 설치했다면** [가이드 자체 업데이트](#가이드-자체-업데이트)로 기존 설정을 유지하세요. `apply --agents`를 다시 실행하면 역할별 후보가 새로 만들어집니다.
+
+처음 설치할 때는 `--agents`로 사용할 도구를 지정합니다. **아래에서 한 줄만** 실행하세요. 여러 도구를 사용할 때는 `--coordinator`로 조율할 도구를 고릅니다. 표의 조합별 코디네이터는 예시입니다.
+
+> 기존 `ai` 명령이나 셸 설정을 유지하려면 미리 보기와 실제 설치 모두에 [`--skip-ai`](#이미-ai-명령이-있다면)를 붙이세요.
+
+| 사용할 도구 | 설정 미리 보기 |
+|---|---|
+| Codex | `python3 manage.py apply --agents codex --dry-run` |
+| Claude Code | `python3 manage.py apply --agents claude --dry-run` |
+| Antigravity | `python3 manage.py apply --agents antigravity --dry-run` |
+| Claude Code와 Codex | `python3 manage.py apply --agents claude codex --coordinator claude --dry-run` |
+| Codex와 Antigravity | `python3 manage.py apply --agents codex antigravity --coordinator codex --dry-run` |
+| Antigravity와 Claude Code | `python3 manage.py apply --agents antigravity claude --coordinator antigravity --dry-run` |
+| 세 도구 | `python3 manage.py apply --agents codex claude antigravity --coordinator codex --dry-run` |
+
+`--dry-run`은 사용자 홈을 변경하지 않습니다. 예정 경로, 링크 대상과 추가할 관리 블록을 확인하세요. 기존 개인 지침의 본문은 출력하지 않지만 개인 경로가 포함될 수 있습니다.
+
+### 적용과 확인
+
+변경 범위를 확인했다면 선택한 줄에서 `--dry-run`만 빼고 실행합니다. 새 터미널을 열어 이 저장소로 돌아온 뒤 다음 명령으로 연결 상태, 명령 경로와 역할별 후보를 확인하세요.
 
 ```bash
-python3 --version
-python3 manage.py apply --agents claude --dry-run
-python3 manage.py apply --agents claude
 python3 manage.py status
+python3 manage.py doctor
+python3 manage.py profile
 ```
 
-`python3`가 3.9 미만이면 설치된 `python3.12` 같은 지원 버전으로 위 명령을 실행합니다. 설치된 `ai` 명령은 `python3`가 3.9 미만이면 PATH에서 `python3.99`부터 `python3.9`까지의 고정된 이름을 높은 버전부터 찾습니다. `--dry-run`은 예정 경로, 링크 대상과 새로 기록할 관리 블록을 출력합니다. 기존 개인 지침 본문은 표시하지 않으며 홈을 수정하지 않습니다. 출력에 개인 경로가 포함되므로 외부 공유에 주의하세요. 설치 후 새 터미널을 열고 새 에이전트 세션에서 지침을 읽게 하세요. 진행 중인 세션에 자동 반영됐다고 가정하지 않습니다. 새 터미널에서 이 레포로 다시 이동해 `python3 manage.py doctor`를 실행하세요. 기존 터미널은 변경된 PATH를 아직 읽지 않아 설치 직후 `ai: MISSING`을 표시할 수 있습니다.
+기존 터미널은 바뀐 PATH를 아직 읽지 않아 `ai: MISSING`을 표시할 수 있습니다. 에이전트도 새 세션에서 지침을 읽게 하세요.
+
+`python3`가 3.9 미만이면 설치된 `python3.12` 같은 지원 버전으로 위 명령을 실행합니다. 설치된 `ai` 명령은 `python3`가 3.9 미만이면 PATH에서 `python3.99`부터 `python3.9`까지의 고정된 이름을 높은 버전부터 찾습니다.
+
+### 변경되는 경로
 
 | 설치 대상 | 연결되는 원본 또는 동작 |
 |---|---|

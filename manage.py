@@ -69,7 +69,7 @@ def load_profile(home):
     path = profile_path(home)
     safe_path(path, home)
     if not path.is_file():
-        raise SettingsError('No local profile. Choose your tools in the README installation table '
+        raise SettingsError('No local profile. Choose your tools in docs/setup.md '
                             'and preview apply --agents ... --dry-run first.')
     try:
         saved = json.loads(path.read_text())

@@ -488,17 +488,12 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(profile['roles']['review'][0]['agent'], 'codex')
         self.assertNotIn('antigravity', json.dumps(profile))
 
-    def test_mixed_profile_prefers_hydrogen_for_routine_and_opus_for_design(self):
-        profile = settings.make_profile(['codex', 'claude', 'antigravity'], coordinator='codex')
-        implementation = profile['roles']['implementation'][0]
-        design = profile['roles']['design'][0]
-        self.assertEqual((implementation['agent'], implementation['model']), ('antigravity', 'hydrogen'))
-        self.assertEqual((design['agent'], design['model']), ('claude', 'opus'))
-        claude_only = settings.make_profile(['claude'])
-        self.assertEqual(claude_only['roles']['implementation'][0]['model'], 'sonnet')
-        codex_and_claude = settings.make_profile(['codex', 'claude'], coordinator='codex')
-        self.assertEqual(codex_and_claude['roles']['implementation'][0]['model'], 'sonnet')
-        self.assertEqual(codex_and_claude['roles']['design'][0]['model'], 'opus')
+    def test_mixed_profile_registers_one_primary_per_enabled_tool(self):
+        profile = settings.make_profile(list(settings.AGENTS), coordinator='codex')
+        roles = profile['roles']
+        self.assertEqual([item['model'] for item in roles['implementation']], ['sol', 'sonnet', 'helium'])
+        self.assertEqual([item['model'] for item in roles['design']], ['astra', 'opus', 'neon'])
+        self.assertEqual(len(roles['coordinator']), 1)
 
     def test_fable_opt_in_has_ordered_fallback_and_uninstall_removes_profile(self):
         settings.install(self.home, self.root, agents=['claude'], coordinator_model='fable', allow_fallback=True)
@@ -513,7 +508,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual([target['model'] for target in profile['roles']['coordinator']],
                          ['neon', 'hydrogen'])
         self.assertTrue(all(target['effort'] == 'high' for target in profile['roles']['coordinator']))
-        self.assertEqual(profile['roles']['design'][0]['model'], 'hydrogen')
+        self.assertEqual(profile['roles']['design'][0]['model'], 'neon')
         with self.assertRaises(settings.SettingsError):
             settings.make_profile(['antigravity'], coordinator_model='argon')
         retired = settings.make_profile(['antigravity'])
@@ -562,12 +557,12 @@ class SettingsTests(unittest.TestCase):
         settings.install(self.home, self.root, agents=['claude'])
         path = settings.profile_path(self.home)
         saved = json.loads(path.read_text())
-        saved['version'] = 2
+        saved['version'] = 3
         path.write_text(json.dumps(saved))
         before = path.read_bytes()
         with self.assertRaises(settings.SettingsError) as refused:
             settings.install(self.home, self.root, agents=['claude'])
-        self.assertIn('Profile version 2 is not supported', str(refused.exception))
+        self.assertIn('Profile version 3 is not supported', str(refused.exception))
         del saved['version']
         path.write_text(json.dumps(saved))
         with self.assertRaises(settings.SettingsError) as malformed:
@@ -754,12 +749,28 @@ class SettingsTests(unittest.TestCase):
         self.assertFalse(result['handoff_required'])
         self.assertFalse(result['important_decisions_require_review'])
 
-    def test_design_prefers_codex_sol_over_antigravity(self):
-        profile = settings.make_profile(['codex', 'antigravity'], coordinator='codex')
-        self.assertEqual(profile['roles']['design'],
-                         [{'agent': 'codex', 'model': 'sol', 'effort': 'high'}])
-        profile = settings.make_profile(['antigravity', 'codex', 'claude'], coordinator='codex')
-        self.assertEqual(profile['roles']['design'][0]['agent'], 'claude')
+    def test_reapply_preserves_legacy_order_and_rebuild_requires_agents(self):
+        self.install()
+        path = settings.profile_path(self.home)
+        hydrogen = {'agent': 'antigravity', 'model': 'hydrogen', 'effort': 'high'}
+        opus = {'agent': 'claude', 'model': 'opus', 'effort': 'high'}
+        sol = {'agent': 'codex', 'model': 'sol', 'effort': 'high'}
+        legacy = {'version': 1, 'agents': list(settings.AGENTS), 'skip_ai': False,
+                  'roles': {'coordinator': [sol], 'implementation': [hydrogen, sol],
+                            'design': [opus], 'review': [sol], 'analysis': [hydrogen]}}
+        path.write_text(json.dumps(legacy))
+        settings.install(self.home, self.root)
+        self.assertEqual(settings.load_profile(self.home), legacy)
+        self.assertEqual(self.routed_model('implementation', []), 'hydrogen')
+        self.assertEqual(self.routed_model('implementation', ['antigravity:hydrogen']), 'sol')
+        self.assertEqual(self.routed_model('design', []), 'opus')
+        with patch('builtins.print') as output:
+            settings.route(self.home, 'review', implementer='codex', review_focus='hard')
+        self.assertEqual(json.loads(output.call_args.args[0])['target'], sol)
+        self.install(dry_run=True)
+        self.assertEqual(settings.load_profile(self.home), legacy)
+        self.install()
+        self.assertEqual(settings.load_profile(self.home)['version'], 2)
 
     def test_doctor_detects_shadowing_ai_command(self):
         self.install()

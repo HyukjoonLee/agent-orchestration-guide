@@ -41,10 +41,35 @@ class AiTests(unittest.TestCase):
 
     def run_ai(self, *args):
         env = dict(os.environ, PATH=str(self.directory), HOME=str(self.home), AI_TEST_LOG=str(self.log))
+        env.pop('ORCA_CLI_COMMAND', None)
         return subprocess.run([str(SCRIPT), *args], env=env, text=True, capture_output=True)
 
     def calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
+
+    def test_assess_and_confirm_only_probe_selected_role(self):
+        self.select('claude')
+        probe = self.directory / 'orca'
+        probe.write_text(
+            '#!/bin/zsh -f\n'
+            'print -r -- "$*" >> "$AI_TEST_LOG"\n'
+            """print -r -- '{"result":{"agent":"claude","models":[{"id":"sample","efforts":[]}]}}'\n"""
+        )
+        probe.chmod(0o755)
+        args = ('assess', '--role', 'review', '--review-focus', 'hard')
+        first = self.run_ai(*args)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        report = json.loads(first.stdout)
+        self.assertTrue(report['reassessment_due'])
+        confirmed = self.run_ai(*args, '--confirm', report['fingerprint'])
+        self.assertEqual(confirmed.returncode, 0, confirmed.stderr)
+        self.assertEqual(json.loads(confirmed.stdout)['reason'], 'confirmed')
+        self.assertEqual(self.calls(), ['agent models --agent claude --json'] * 2)
+        result = self.run_ai('route', '--role', 'review', '--review-focus', 'hard',
+                             '--implementer', 'claude')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)['target']['model'], 'opus')
+        self.assertEqual(len(self.calls()), 2)
 
     def test_updates_installed_tools_and_reports_success(self):
         for name in ('claude', 'codex', 'agy'):
@@ -139,13 +164,14 @@ class AiTests(unittest.TestCase):
         checkout = self.directory / 'guide $(touch injected) checkout'
         (checkout / 'bin').mkdir(parents=True)
         shutil.copy2(SCRIPT, checkout / 'bin/ai')
-        shutil.copy2(SCRIPT.parents[1] / 'manage.py', checkout / 'manage.py')
+        for module in ('manage.py', 'routing.py', 'assessment.py'):
+            shutil.copy2(SCRIPT.parents[1] / module, checkout / module)
         link = self.home / '.local/bin/ai'
         link.parent.mkdir(parents=True)
         link.symlink_to(checkout / 'bin/ai')
         result = self.run_profile(link, self.interpreter_directory('python3.15'))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)['version'], 1)
+        self.assertEqual(json.loads(result.stdout)['version'], 2)
         self.assertEqual(list(self.directory.glob('injected')), [])
         self.assertFalse((Path.cwd() / 'injected').exists())
 

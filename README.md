@@ -1,31 +1,44 @@
 # 에이전트 팀 운영 가이드와 설정 도구
 
-AI 에이전트에게 일을 맡기고, 코디네이터가 작업과 결과를 관리하는 방법을 배우는 한국어 가이드입니다. 실사용 설정에서 선별한 설치 도구·스크립트·운영 지침과 입문 문서를 함께 제공합니다. 설치 도구는 임시 환경 테스트를 수행했으며, 에이전트 실습은 아직 실제 실행으로 검증하지 않은 초안입니다.
+Orca에서 AI 에이전트에게 작업을 맡기고, 결과를 독립적으로 검토하고, 완료 여부를 판단하는 방법을 배우는 한국어 가이드입니다. 역할별 운영 지침과 설정 도구를 함께 제공합니다.
 
-오케스트레이션은 일을 나누고, 담당과 순서를 정하고, 실패에 대응하고, 결과를 합치는 과정입니다. 코디네이터는 그 조율을 맡는 역할입니다. 사람이 직접 맡을 수도 있고 AI에 맡길 수도 있습니다. 이 저장소의 기본 실행 환경은 **Orca**입니다. 목표는 실사용 Orca 환경의 코디네이터 → 워커 배정 → 진행 확인 → 독립 리뷰 → 결과 통합 흐름을 다른 사용자도 재현하게 하는 것입니다. Orca 없는 구성은 이번 기본 지원·완료 기준에 포함하지 않습니다.
+**사용할 CLI는 직접 고릅니다.** 같은 CLI에서 구현과 리뷰를 별도 세션에 맡길 수 있고, 서로 다른 CLI에 나눠 맡길 수도 있습니다. 도구 수와 관계없이 작업 범위, 위험도, 검증 방법을 먼저 정합니다.
+
+> 설치와 배정 계산은 임시 환경에서 테스트했습니다. Orca에서 워커 배정부터 독립 리뷰와 통합까지 이어지는 실습은 아직 전체 실행으로 검증하지 않았습니다.
 
 ## 설치해서 사용하기
 
-먼저 **[Orca 공식 다운로드](https://orca.dev/download)** 또는 [공식 설치 안내](https://orca.dev/docs/install)로 Orca를 설치하세요. CLI 등록 → 에이전트 CLI 설치·로그인 → Orca 실행 스킬 설치는 [처음 설치하는 순서](docs/setup.md)에 정리했습니다. 코디네이터는 사용하는 도구에 맞게 선택합니다. Codex는 Astra · high, Claude Code는 Opus(확인일 기준 5.5) · high가 기본값입니다. 모델 이름은 계열을 뜻하며 실제 버전은 [역할별 모델 선택](docs/model-selection.md)의 계열 규칙으로 정합니다. 혼합 운영 예시는 작업별 Claude Code·Codex·Antigravity 워커를 조합하며, 실제 배정은 사용자가 허용한 도구로 제한합니다. 세 CLI를 모두 준비할 필요는 없지만 사용할 역할의 도구·모델 접근은 확인해야 합니다. 현재 버전의 `orca-cli`·`orchestration` 실행 가이드가 사용 가능한지도 확인하세요.
+[Orca 설치와 준비](docs/setup.md)에서 CLI 등록, 사용할 에이전트 CLI의 설치·로그인, Orca 실행 스킬 준비를 마칩니다. macOS·zsh·Git·Python 3.9 이상 환경에서 이 저장소를 clone하고 해당 폴더로 이동합니다.
 
-위 준비를 마친 뒤 macOS·zsh·Python 3.9+ 환경에서 clone한 폴더로 이동해 실행합니다. **clone만으로 설정이 적용되지는 않습니다.**
+아래에서 **자신의 구성에 맞는 한 줄만** 골라 변경 예정 경로와 역할별 후보를 확인하세요. 조합과 코디네이터는 예시입니다. 도구가 여럿일 때는 그중 하나를 코디네이터로 지정합니다.
+
+| 사용할 도구 | 설정 미리 보기 |
+|---|---|
+| Codex | `python3 manage.py apply --agents codex --dry-run` |
+| Claude Code | `python3 manage.py apply --agents claude --dry-run` |
+| Antigravity | `python3 manage.py apply --agents antigravity --dry-run` |
+| Claude Code와 Codex | `python3 manage.py apply --agents claude codex --coordinator claude --dry-run` |
+| Codex와 Antigravity | `python3 manage.py apply --agents codex antigravity --coordinator codex --dry-run` |
+| Antigravity와 Claude Code | `python3 manage.py apply --agents antigravity claude --coordinator antigravity --dry-run` |
+| 세 도구 | `python3 manage.py apply --agents codex claude antigravity --coordinator codex --dry-run` |
+
+기존 `ai` 명령을 유지하려면 미리 보기와 실제 설치 모두에 `--skip-ai`를 추가합니다. 적용할 때는 선택한 줄에서 `--dry-run`만 빼고 실행하세요. 기존 설정을 유지하며 가이드를 업데이트할 때는 [인자 없는 apply](docs/setup.md#가이드-자체-업데이트)를 사용합니다.
+
+새 터미널에서 같은 폴더로 돌아와 연결과 선택을 확인합니다.
 
 ```bash
-# Claude Code만 사용하는 예시
-python3 manage.py apply --agents claude --dry-run
-python3 manage.py apply --agents claude
 python3 manage.py status
+python3 manage.py doctor
+python3 manage.py profile
 ```
 
-새 터미널에서 `python3 manage.py doctor`로 경로를 확인한 뒤 `ai update`로 선택한 에이전트 CLI만 업데이트할 수 있습니다. 기존 `ai`를 유지하려면 최초 apply에 `--skip-ai`를 추가하세요. 선택은 로컬에 저장됩니다. [설치·백업·해제 안내](docs/setup.md)에서 변경 경로와 지원 범위를 먼저 확인하세요.
-
-공통 지침은 [instructions/common.md](instructions/common.md), 팀 배정 스킬은 [agent-team-guide](skills/agent-team-guide/SKILL.md)입니다. [계승한 기능과 제외한 개인 설정](docs/inherited-features.md)을 확인할 수 있습니다.
+이제 별도의 [실습 저장소](examples/task-list/README.md)를 준비하고 [Orca 시작 요청문](docs/orca.md)을 사용하세요. 모델 선정은 [역할별로 다시 평가](docs/model-selection.md)합니다. 새로운 모델이 보여도 사용자가 허용한 범위를 자동으로 넓히지 않습니다.
 
 ## 어디서 시작하나요?
 
 1. [개념과 역할](docs/concepts.md): 에이전트·코디네이터·오케스트레이션의 관계
 2. [멀티 에이전트 구성](docs/multi-agent.md): 단일·순차·병렬 구성과 작업 분할
-3. [역할별 모델 선택](docs/model-selection.md): Codex·Claude Code·Antigravity 조합, 단일 도구 대안, 사용량과 변경 판단
+3. [역할별 모델 선택](docs/model-selection.md): 허용 후보, 모델 재평가, 사용량과 독립 리뷰
 4. [첫 실습](examples/task-list/README.md): 가상의 할 일 목록에 필터 추가하기
 5. [지시문 템플릿](templates/prompts.md): 코디네이터·구현자·리뷰어에게 전달할 내용
 6. [진행과 실패 관리](docs/workflow.md): 충돌, 재작업, 인계, 완료 판단
@@ -43,9 +56,9 @@ flowchart LR
     C --> F[완료 조건 대조와 결과 보고]
 ```
 
-이 흐름의 역할을 항상 별도 에이전트로 만들 필요는 없습니다. 작은 수정은 한 에이전트로 끝내고, 분리했을 때 검증이나 집중에 도움이 되는 경우에만 역할을 늘립니다. 역할 수와 동시 실행 수는 다릅니다.
+오케스트레이션은 작업을 나누고 순서와 담당을 정해 결과를 통합하는 과정입니다. 코디네이터는 이 과정을 관리합니다. 이 흐름의 역할을 항상 별도 에이전트로 만들 필요는 없습니다. 작은 수정은 한 에이전트로 끝내고, 분리했을 때 검증이나 집중에 도움이 되는 경우에만 역할을 늘립니다. 역할 수와 동시 실행 수는 다릅니다.
 
-여러 구독이나 특정 모델이 필수는 아닙니다. Orca 안에서 접근 가능한 에이전트 도구로 순차 실습을 시작할 수 있습니다. 모델을 바꿔도 입력·범위·완료 기준이 빠져 있으면 조율 문제는 남습니다.
+실습에서는 같은 변경을 구현한 세션이 독립 리뷰까지 맡지 않도록 합니다. 같은 모델의 새 세션도 가능합니다.
 
 ## 설치 완료와 운영 준비 완료
 
@@ -55,6 +68,6 @@ flowchart LR
 
 ## 이 저장소의 범위
 
-설치 가능한 공통 운영 지침·팀 스킬, `ai update`, 설치·점검·해제 도구와 교육용 설명을 제공합니다. 선택한 도구·역할별 모델 후보를 로컬에 저장하고 `ai route`로 허용된 다음 후보를 계산합니다. 에이전트 실행기·Orca 설치 프로그램·백그라운드 한도 감시기는 포함하지 않습니다. 한도 확인 후 실제 전환은 [전환·인계 절차](docs/fallback.md)에 따라 Orca 코디네이터가 수행합니다. 개인 작업 기록, 실제 서비스 정보, 인증정보 없이 가상의 사례만 사용합니다.
+설치 가능한 [공통 운영 지침](instructions/common.md)과 [팀 스킬](skills/agent-team-guide/SKILL.md), 선택한 CLI를 업데이트하는 `ai update`, 설치·점검·해제 도구와 교육용 설명을 제공합니다. 선택한 도구와 역할별 후보를 로컬에 저장합니다. `ai assess`는 Orca 모델 목록과 평가 시점을 확인하고, `ai route`는 허용된 후보를 계산합니다. 에이전트 실행기·Orca 설치 프로그램·백그라운드 한도 감시기는 포함하지 않습니다. 한도 확인 후 실제 전환은 [전환·인계 절차](docs/fallback.md)에 따라 Orca 코디네이터가 수행합니다. 개인 작업 기록, 실제 서비스 정보, 인증정보 없이 가상의 사례만 사용합니다.
 
-실습 결과를 다른 사람에게 전달하기 전에는 [공유 점검](docs/sharing.md)을 확인하세요. 외부 제품의 설치·모델 실행 절차는 사용하는 버전의 안내로 확인합니다. 설치 도구의 검증과 실제 에이전트 실행 검증은 구분합니다.
+[공유판에 포함한 기능](docs/inherited-features.md)을 확인할 수 있습니다. 실습 결과를 다른 사람에게 전달하기 전에는 [공유 점검](docs/sharing.md)을 확인하세요. 외부 제품의 설치·모델 실행 절차는 사용하는 버전의 안내로 확인합니다. 설치 도구의 검증과 실제 에이전트 실행 검증은 구분합니다.

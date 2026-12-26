@@ -16,6 +16,12 @@ import sys
 import tempfile
 import uuid
 
+from assessment import check_catalog, evaluation_reason
+from routing import (
+    AGENTS, REVIEW_FOCUSES, ROLES, SettingsError, make_profile, select_route,
+    upgrade_legacy_names, validate_profile,
+)
+
 ROOT = Path(__file__).resolve().parent
 BEGIN = '<!-- BEGIN agent-orchestration-guide -->'
 END = '<!-- END agent-orchestration-guide -->'
@@ -38,10 +44,6 @@ SHELL_FRAGMENT = (
 )
 
 
-class SettingsError(Exception):
-    pass
-
-
 def git(path, *args):
     result = subprocess.run(['git', '-C', str(path), *args], text=True,
                             capture_output=True, check=False)
@@ -54,89 +56,13 @@ def state_dir(home):
     return home / '.agents' / 'state' / 'agent-orchestration-guide'
 
 
-AGENTS = ('codex', 'claude', 'antigravity')
 COMMANDS = {'codex': 'codex', 'claude': 'claude', 'antigravity': 'agy'}
 BRIDGES = {'codex': '.codex/AGENTS.md', 'claude': '.claude/CLAUDE.md',
            'antigravity': '.gemini/GEMINI.md'}
-# These are policy names, not provider launch IDs. Resolve against the current CLI.
-MODELS = {
-    'codex': ('astra', 'sol'),
-    'claude': ('opus', 'sonnet', 'fable'),
-    'antigravity': ('hydrogen', 'neon'),
-}
-# Policy names are model families; each launch resolves the latest official version in the CLI.
-# Older profiles saved versioned Claude names; read them as the matching family.
-LEGACY_MODEL_NAMES = {'claude': {'opus-5.5': 'opus', 'sonnet-5.5': 'sonnet', 'fable-5.2': 'fable'}}
-# Retired policy names that older profiles may still contain; apply --agents rebuilds them.
-RETIRED_MODELS = {'antigravity': ('argon',)}
-
-
-def family_name(agent, model):
-    if not isinstance(agent, str) or not isinstance(model, str):
-        return model
-    return LEGACY_MODEL_NAMES.get(agent, {}).get(model, model)
-
-
-def upgrade_legacy_names(profile):
-    """Rename versioned Claude models in a saved profile; validation still checks the result."""
-    roles = profile.get('roles') if isinstance(profile, dict) else None
-    if not isinstance(roles, dict):
-        return profile
-    for candidates in roles.values():
-        if not isinstance(candidates, list):
-            continue
-        for target in candidates:
-            if isinstance(target, dict) and isinstance(target.get('agent'), str):
-                target['model'] = family_name(target['agent'], target.get('model'))
-    return profile
-ROLES = ('coordinator', 'implementation', 'design', 'review', 'analysis')
 
 
 def profile_path(home):
     return state_dir(home) / 'profile.json'
-
-
-def validate_profile(profile, allow_retired=False):
-    version = profile.get('version') if isinstance(profile, dict) else None
-    if type(version) is int and version != 1:
-        raise SettingsError('Profile version ' + str(version) + ' is not supported by this guide version; '
-                            'use a compatible guide checkout. The profile was not changed')
-    if (not isinstance(profile, dict) or type(version) is not int
-            or set(profile) != {'version', 'agents', 'skip_ai', 'roles'}):
-        raise SettingsError('Unsupported local profile format; contents omitted. Check the file or restore it '
-                            'from the local backup, or move it aside and run apply --agents ...')
-    enabled = profile.get('agents')
-    if (not isinstance(enabled, list) or not enabled
-            or any(not isinstance(agent, str) or agent not in AGENTS for agent in enabled)
-            or len(set(enabled)) != len(enabled)):
-        raise SettingsError('Profile agents must be a nonempty unique selection')
-    if not isinstance(profile.get('skip_ai'), bool):
-        raise SettingsError('Profile skip_ai must be boolean')
-    roles = profile.get('roles')
-    if not isinstance(roles, dict) or set(roles) != set(ROLES):
-        raise SettingsError('Profile must define all supported roles')
-    for role, candidates in roles.items():
-        if not isinstance(candidates, list) or not candidates:
-            raise SettingsError('Each role needs at least one candidate: ' + role)
-        seen = set()
-        for target in candidates:
-            if not isinstance(target, dict) or set(target) != {'agent', 'model', 'effort'}:
-                raise SettingsError('Invalid role candidate: ' + role)
-            agent, model, effort = target['agent'], target['model'], target['effort']
-            has_valid_types = all(isinstance(value, str) for value in (agent, model, effort))
-            if not has_valid_types or agent not in enabled or effort not in ('medium', 'high'):
-                raise SettingsError('Candidate must use an enabled agent and supported policy model')
-            is_retired = model in RETIRED_MODELS.get(agent, ())
-            if is_retired and not allow_retired:
-                raise SettingsError('Retired policy model ' + agent + ':' + model
-                                    + '; rebuild the profile with apply --agents ...')
-            if not is_retired and model not in MODELS[agent]:
-                raise SettingsError('Candidate must use an enabled agent and supported policy model')
-            key = (agent, model)
-            if key in seen:
-                raise SettingsError('Duplicate role candidate: ' + role)
-            seen.add(key)
-    return profile
 
 
 def load_profile(home):
@@ -149,50 +75,6 @@ def load_profile(home):
     except (ValueError, UnicodeError):
         raise SettingsError('Invalid local profile JSON; contents omitted')
     return validate_profile(upgrade_legacy_names(saved))
-
-
-def make_profile(agents, coordinator=None, coordinator_model=None, allow_fallback=False,
-                 skip_ai=False):
-    enabled = list(agents)
-    if not enabled or any(agent not in AGENTS for agent in enabled) or len(set(enabled)) != len(enabled):
-        raise SettingsError('Select unique agents from codex, claude, antigravity')
-    if coordinator is None:
-        if len(enabled) != 1:
-            raise SettingsError('Multiple agents require --coordinator')
-        coordinator = enabled[0]
-    if coordinator not in enabled:
-        raise SettingsError('Coordinator must be an enabled agent')
-    defaults = {'codex': 'astra', 'claude': 'opus', 'antigravity': 'hydrogen'}
-    primary = family_name(coordinator, coordinator_model) if coordinator_model else defaults[coordinator]
-    if primary not in MODELS[coordinator]:
-        raise SettingsError('Unsupported coordinator policy model')
-    # Routine work prefers Hydrogen; hard design work prefers Opus. Sonnet and Sol stay same-role alternatives.
-    implementation = next(agent for agent in ('antigravity', 'claude', 'codex') if agent in enabled)
-    reviewer = next(agent for agent in ('codex', 'claude', 'antigravity') if agent in enabled)
-    analyst = next(agent for agent in ('antigravity', 'claude', 'codex') if agent in enabled)
-    designer = next(agent for agent in ('claude', 'codex', 'antigravity') if agent in enabled)
-    def candidate(agent, model):
-        effort = 'medium' if model == 'sonnet' else 'high'
-        return {'agent': agent, 'model': model, 'effort': effort}
-    roles = {
-        'coordinator': [dict(candidate(coordinator, primary), effort='high')],
-        'implementation': [candidate(implementation, {'claude': 'sonnet', 'codex': 'sol', 'antigravity': 'hydrogen'}[implementation])],
-        'design': [candidate(designer, {'claude': 'opus', 'codex': 'sol', 'antigravity': 'hydrogen'}[designer])],
-        'review': [candidate(reviewer, {'claude': 'opus', 'codex': 'sol', 'antigravity': 'hydrogen'}[reviewer])],
-        'analysis': [candidate(analyst, {'claude': 'opus', 'codex': 'sol', 'antigravity': 'hydrogen'}[analyst])],
-    }
-    # Explicit opt-in approves only these same-provider alternatives, never another account.
-    fallbacks = {'fable': ['opus', 'sonnet'], 'opus': ['sonnet'],
-                 'astra': ['sol'], 'neon': ['hydrogen']}
-    if allow_fallback:
-        for role, targets in roles.items():
-            first = targets[0]
-            for model in fallbacks.get(first['model'], []):
-                target = candidate(first['agent'], model)
-                if role == 'coordinator':
-                    target['effort'] = 'high'
-                targets.append(target)
-    return validate_profile({'version': 1, 'agents': enabled, 'skip_ai': skip_ai, 'roles': roles})
 
 
 def recorded_agents(path):
@@ -230,32 +112,36 @@ def selected_bridges(home, agents):
     return configs
 
 
-def route(home, role, blocked_models=(), blocked_agents=()):
+def route(home, role, blocked_models=(), blocked_agents=(), **options):
     profile = load_profile(home)
-    for agent in blocked_agents:
-        if agent not in profile['agents']:
-            raise SettingsError('Blocked agent is not enabled')
-    blocked_keys = set()
-    for value in blocked_models:
-        agent, separator, model = value.partition(':')
-        model = family_name(agent, model)
-        if not separator or agent not in profile['agents'] or model not in MODELS[agent]:
-            raise SettingsError('Use an enabled agent:policy-model for --blocked-model')
-        blocked_keys.add(agent + ':' + model)
-    candidates = profile['roles'][role]
-    for index, target in enumerate(candidates):
-        key = target['agent'] + ':' + target['model']
-        if target['agent'] in blocked_agents or key in blocked_keys:
-            continue
-        result = {'role': role, 'target': target, 'fallback': index > 0,
-                  'launch_id_verified': False, 'launched': False,
-                  'handoff_required': index > 0,
-                  'important_decisions_require_review': index > 0}
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-        return True
-    print(json.dumps({'role': role, 'target': None, 'action': 'wait', 'launched': False,
-                      'reason': 'No permitted available candidate'}, indent=2))
-    return False
+    result = select_route(profile, role, blocked_models, blocked_agents, **options)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return result['target'] is not None
+
+
+def assess(home, role, review_focus, confirm):
+    if role == 'review' and review_focus is None:
+        review_focus = 'general'
+    profile = load_profile(home)
+    report = check_catalog(profile, role, review_focus)
+    name = role if review_focus is None else role + '-' + review_focus
+    path = state_dir(home) / 'assessments' / (name + '.json')
+    safe_path(path, home)
+    now = datetime.now(timezone.utc)
+    fingerprint = report['fingerprint']
+    reason = evaluation_reason(path, fingerprint, now)
+    if confirm is not None:
+        if confirm != fingerprint:
+            raise SettingsError('Assessment changed. Recheck this role before confirming.')
+        record = {'checked_at': now.isoformat(), 'fingerprint': fingerprint}
+        with locked(home):
+            safe_path(path, home)
+            if load_profile(home) != profile:
+                raise SettingsError('Profile changed during assessment. Recheck this role.')
+            atomic_write(path, (json.dumps(record) + '\n').encode())
+        reason = 'confirmed'
+    report.update(reason=reason, reassessment_due=reason not in ('current', 'confirmed'))
+    print(json.dumps(report, ensure_ascii=False, indent=2))
 
 
 def update_agents(home):
@@ -682,6 +568,13 @@ def main():
     routing.add_argument('--role', choices=ROLES, required=True)
     routing.add_argument('--blocked-model', action='append', default=[])
     routing.add_argument('--blocked-agent', action='append', choices=AGENTS, default=[])
+    routing.add_argument('--agent', choices=AGENTS, help='Restrict to one approved tool')
+    routing.add_argument('--implementer', choices=AGENTS, help='Tool used for the change under review')
+    routing.add_argument('--review-focus', choices=REVIEW_FOCUSES, help='Review scope for a new independent session')
+    assessment = sub.add_parser('assess', help='Check selected Orca model catalogs for changes')
+    assessment.add_argument('--role', choices=ROLES, required=True)
+    assessment.add_argument('--review-focus', choices=REVIEW_FOCUSES)
+    assessment.add_argument('--confirm', metavar='FINGERPRINT', help='Record a completed evaluation locally')
     sub.add_parser('update', help='Update only selected agent CLIs')
     sub.add_parser('profile', help='Show local selection and authorized candidates')
     args = parser.parse_args()
@@ -690,8 +583,13 @@ def main():
         if args.command == 'profile':
             print(json.dumps(load_profile(home), ensure_ascii=False, indent=2))
             return 0
+        if args.command == 'assess':
+            assess(home, args.role, args.review_focus, args.confirm)
+            return 0
         if args.command == 'route':
-            return 0 if route(home, args.role, args.blocked_model, args.blocked_agent) else 1
+            selected = route(home, args.role, args.blocked_model, args.blocked_agent,
+                             agent=args.agent, implementer=args.implementer, review_focus=args.review_focus)
+            return 0 if selected else 1
         if args.command == 'update':
             return 0 if update_agents(home) else 1
         if args.command == 'status':

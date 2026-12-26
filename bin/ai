@@ -1,12 +1,12 @@
 #!/bin/zsh -f
 # Resolve the installed symlink to this checkout; never evaluate the local profile.
 case "$1" in
-  update|profile|route) ;;
+  update|profile|route|assess) ;;
   --help|-h)
-    printf 'Usage: ai update | ai profile | ai route --role ROLE [--blocked-model AGENT:MODEL] [--blocked-agent AGENT]\n'
+    printf 'Usage: ai update | ai profile | ai assess --role ROLE [options] | ai route --role ROLE [options]\n'
     exit 0 ;;
   *)
-    printf 'Usage: ai update | ai profile | ai route --role ROLE [options]\n' >&2
+    printf 'Usage: ai update | ai profile | ai assess --role ROLE [options] | ai route --role ROLE [options]\n' >&2
     exit 2 ;;
 esac
 

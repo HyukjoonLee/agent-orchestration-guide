@@ -12,61 +12,48 @@
 - 같은 도구 안의 roles 후보를 직접 편집하는 것도 사용자가 대상 역할·모델·effort를 명시적으로 지시한 경우에만 한다. 편집 후 `ai profile`로 형식을 검증한다.
 - 검증기는 agents에 없는 도구의 후보를 거부한다. 다른 도구를 쓰려면 roles를 편집하지 말고 사용자 지시에 따라 `apply --agents ...`로 도구를 선택한다.
 
-## 기본 프로필이 생성하는 시작값
+## 역할별 시작값
 
-`apply --agents ...`는 역할마다 선택한 도구 중 우선순위의 첫 도구 후보 하나를 등록한다. route는 이 값을 반환하며, 반환된 effort를 시작값으로 사용한다.
+`apply --agents ...`가 만드는 버전 2의 시작값이다. 도구 수에 따라 운영 기준을 바꾸지 않는다. 선택한 도구의 열만 사용한다. 코디네이터는 한 도구만 지정하며 나머지 역할에서는 도구별 첫 후보를 하나씩 등록한다. 실행 시에는 로컬 프로필을 읽는다.
 
-| 역할 (route 이름) | 도구 우선순위 | 모델 · effort |
-|---|---|---|
-| 코디네이터 (coordinator) | 사용자가 `--coordinator`로 선택. 단일 도구면 그 도구 | Codex: Astra · high / Claude Code: Opus 5.5 · high / Antigravity: Gemini 4 Hydrogen · high |
-| 일반 구현 (implementation) | `antigravity` → `claude` → `codex` | Gemini 4 Hydrogen · high / Sonnet 5.5 · medium / Sol · high |
-| 어려운 구현·설계 (design) | `claude` → `codex` → `antigravity` | Opus 5.5 · high / Sol · high / Gemini 4 Hydrogen · high |
-| 독립 코드 리뷰 (review) | `codex` → `claude` → `antigravity` | Sol · high / Opus 5.5 · high / Gemini 4 Hydrogen · high |
-| 조사·재현·코드 탐색 (analysis) | `antigravity` → `claude` → `codex` | Gemini 4 Hydrogen · high / Opus 5.5 · high / Sol · high |
+| 역할 | Codex | Claude Code | Antigravity |
+|---|---|---|---|
+| coordinator | Astra high | Opus high | Helium high |
+| implementation | Sol high | Sonnet medium | Helium high |
+| design | Astra high | Opus high | Neon high |
+| analysis | Sol high | Opus medium | Helium high |
+| review | Sol high | Sonnet high | Helium high |
+| review_hard | Sol high | Opus high | Neon high |
 
-`--allow-fallback`을 지정하면 첫 후보 뒤에 같은 도구의 대체 후보만 추가한다: Fable → Opus → Sonnet, Opus → Sonnet, Astra → Sol, Neon → Hydrogen. 코디네이터 대체 후보의 effort는 high다.
+- 계열과 시작 effort를 나타낸다. 프로필 검증기는 medium과 high를 지원한다. `--coordinator-model`로 선택한 도구의 지원 계열을 지정할 수 있다. Fable과 Carbon은 기본 후보에 넣지 않는다. 대규모 이행·복합 계약·미해결 쟁점에 필요하면 이유와 한도 영향을 알리고 사용자에게 제안한다.
+- `--allow-fallback`을 명시하면 Fable → Opus → Sonnet, Opus → Sonnet, Astra → Sol, Helium → Hydrogen, Neon → Hydrogen 순으로 같은 도구의 대체 후보를 추가한다. 버전 2에서 생성되는 대체 후보는 high를 사용한다. 다른 도구의 첫 후보도 모두 제외됐을 때만 대체 후보를 검토한다.
+- 버전 1은 기존 역할과 전체 순서를 유지한다. 고난도 리뷰도 기존 review 범위에 한정한다. 예전 Claude 계열의 버전 표기는 기존 호환 규칙으로 읽는다. 폐기된 Argon이 포함된 설정은 사용자의 선택을 다시 받아 `apply --agents ...`로 재생성한다. 기존 옵션을 모두 포함해 `--dry-run` 결과부터 확인한다.
 
-표와 profile의 모델 이름(astra, sol, opus, sonnet, fable, hydrogen, neon)은 세 도구 모두 모델 계열이다. 표의 버전은 확인일 기준 최신 버전 표기다. 사용자가 버전을 지정하지 않으면 실행할 환경의 모델 목록에서 같은 계열의 정식 버전 중 가장 최신 버전을 고르고, 표의 effort 지원을 확인해 실제 ID를 전달한다. Codex CLI는 `codex debug models`의 공개 항목(`visibility = list`, Codex CLI 0.172.0에서 확인), Claude Code는 실행 환경의 공급 경로와 계정에 제공된 버전별 모델을 확인하고 모델 설정 안내와 대조해 ID를 정한다. 별칭(`opus`, `sonnet`, `haiku`, `fable`)은 공급 경로·CLI 버전·설정에 따라 다른 버전을 가리킬 수 있으므로(예: 별칭 재정의(`ANTHROPIC_DEFAULT_FABLE_MODEL`)가 없는 Claude 앱 게이트웨이에서는 `fable`이 Fable 5를 가리킴) 후보를 찾는 참고로만 쓴다. Antigravity는 `agy models`로 확인한다. 목록에 보인다는 것만으로 정식 제공 여부가 분명하지 않으면 공급사의 모델 안내나 출시 공지를 대조한다. 사용자의 버전 지정을 우선하고, 진행 중인 세션은 기존 모델을 이어가며, 미리보기·숨김 모델은 고르지 않는다. 새 버전을 처음 배정할 때는 실제 ID를 알린다. 모델 비교에 넣을 배정은 시작할 때 계열별 모델 ID를 고정하고 실제 실행 ID를 기록하며, 버전 변경이나 공급사 대체가 생긴 결과는 별도로 집계한다. `--coordinator-model` 등 설정 인자는 계열만 저장하므로 특정 버전 고정은 실행할 때 그 도구의 모델 지정으로 한다. 예전 profile의 `opus-5.5`, `sonnet-5.5`, `fable-5.2`는 각각 `opus`, `sonnet`, `fable`로 읽으며 인자 없는 `apply`가 새 이름으로 다시 저장한다.
+## 신규 배정 전 재평가
 
-같은 모델의 effort도 사용자 지시 없이 바꾸지 않는다. 작은 후속 리뷰 diff나 지연이 문제인 Hydrogen 작업을 medium으로 낮추는 것은 사용자가 지정한 경우에만 한다.
+1. 사용자 지정과 작업 범위, 기존 담당의 맥락을 먼저 확인한다. 후속 수정·재개는 적합한 기존 담당에게 맡긴다. 조사만 맡았던 세션에 자동으로 구현 권한을 주지 않는다.
+2. 새 담당이 필요하면 `ai assess --role implementation`처럼 해당 역할을 조회한다. 새 개발 담당을 정할 때는 coordinator도 별도로 확인한다. 리뷰는 route와 같은 `--review-focus`를 전달한다. `ai` 링크를 건너뛴 설치는 가이드 폴더에서 `python3 manage.py`를 사용한다.
+3. 평가 기록 누락·손상, 목록·effort·역할 후보 변경, 확인 후 7일 경과는 `reassessment_due`로 확인한다. 제공 조건 변경이나 근거 누락은 별도로 판단한다. 개발은 코드 수정·이해·터미널 수행, 리뷰는 결함 탐지·오탐·중대한 누락, 조율은 요구 해석·맥락 유지·결과 검증을 비교한다. 같은 실행 도구·실제 ID·effort·대체 조건과 평가 방법을 확인하고 과거 버전 점수를 재사용하지 않는다.
+4. 현재 프로젝트의 비슷한 변경과 사람의 기존 리뷰 결정·이유를 확인한다. 반복 누락, 잘못된 지적에 따른 재작업, 사용자 정정, 완료 시간과 확인 가능한 사용량을 판단에 반영한다. 비교 목적으로 작업을 복제하거나 다른 프로젝트 기록을 수집하지 않는다. 일시 장애·한도는 해당 배정에서만 반영한다.
+5. 검토를 완료한 경우에만 같은 명령에 `--confirm`과 출력된 `fingerprint`를 붙여 확인일과 비교값을 로컬에 기록할 수 있다. 실패·미확인 상태를 확인 완료로 저장하지 않는다. 평가가 후보나 권한을 자동 변경하지 않는다. 기본 계열·effort·코디네이터 도구 변경은 근거와 위험을 알리고 사용자 승인을 받는다.
 
-## 기본 허용 목록 밖의 후보
+## 역할별 선택 절차
 
-| 후보 | 현재 검증기 | 사용 조건 |
-|---|---|---|
-| Fable 5.2 (`claude`), Gemini 4 Neon (`antigravity`) | 지원 | `--coordinator-model`로 지정한 코디네이터에만 등록된다. 다른 역할의 상향 후보로는 기본 등록되지 않는다 |
-| Astra (`codex`) | 지원 | Codex 코디네이터의 기본값이다. 다른 역할에는 기본 등록되지 않는다 |
-| Terra, Luna, Haiku, Gemini 4 Carbon | 미지원 | profile에 넣을 수 없고 route가 반환하지 않는 확장 설명이다. Carbon은 미해결 쟁점의 상향 후보로 사용자가 지정할 때만 쓴다 |
-| Gemini 4 Argon, Gemini 3.8 Flash | 제거 | 2026-11-30 Antigravity 제거 예정이라 배정하지 않는다. 기존 profile에 `argon`이 있으면 검증기가 거부하므로 `apply --agents ...`로 다시 생성한다. Neon 코디네이터는 `--coordinator-model neon`, 대체는 `--allow-fallback`, 기존 `ai` 유지는 `--skip-ai`, 혼합 구성은 `--coordinator`를 다시 지정하며 먼저 `--dry-run`으로 확인한다 |
-| effort low, xhigh | 미지원 | 검증기는 medium과 high만 허용한다. 확장 설명이다 |
+적격 후보를 확인한 뒤 `ai route --role implementation`처럼 해당 역할로 한 번 계산한다. 필요한 도구가 정해져 있다면 `--agent`로 범위를 제한한다. 지원되지 않는 후보와 확인된 한도 부족은 차단 옵션으로 제외한다. 조회만으로는 사용 가능성이 확인되지 않는다.
 
-Fable·Neon·Astra·Carbon으로의 상향은 해당 역할의 profile 후보에 없으면 사용자가 그 역할·모델을 명시적으로 선택하기 전에 호출하지 않는다. 상향이 필요하다고 판단하면 필요한 판단·이유·사용량 영향을 알리고 사용자 선택을 기다린다. 사용자가 선택하면 그 지시 범위에서만 사용한다. 이후에도 계속 쓰려면 사용자 지시에 따라 profile을 갱신한다. 이 갱신은 검증기가 지원하는 Fable·Neon·Astra에만 해당하며, Carbon은 profile에 넣을 수 없으므로 매번 사용자가 지정한 범위에서만 쓴다.
-
-검증기 미지원 후보는 사용자가 특정 작업에 직접 지정한 경우가 아니면 배정하지 않는다. 지정된 경우에도 현재 CLI의 모델 목록·설정 안내에서 실제 ID와 effort 지원을 확인한다. 정책 이름으로 모델 ID를 추정하지 않는다.
-
-코디네이터 도구는 사용자가 선택한다. 코디네이터를 둘 다 실행하라는 뜻이 아니다. 혼합 구성의 워커 후보도 사용자가 허용한 도구 안에서만 선택하며, 사용할 수 없는 도구의 역할은 허용된 도구로 다시 배정한다. Antigravity 단독 코디네이터의 적합성은 실습으로 확인한다. Neon은 Hydrogen·Carbon과 같은 Gemini 한도를 쓰므로 코디네이터로 고를 때는 워커 작업량과 함께 판단한다. Antigravity는 모델을 지정하지 않으면 플랜과 이전 선택에 따라 다른 모델로 시작하므로 워커에는 항상 모델 ID를 명시한다. Antigravity의 Orchestrator 모드는 Orca 코디네이터와 계획 역할이 겹치는 자동 위임 모드로 보고 사용자가 요청할 때만 쓴다.
-
-일반 구현은 기존 담당 맥락이 없는 새 작업에 Hydrogen high를 우선한다. Hydrogen은 조사뿐 아니라 완료 기준이 명확한 구현도 맡으며, 원인 분석과 여러 파일 수정이 필요해도 완료 조건이 명확하면 배정할 수 있다. Sonnet 5.5 medium은 기존 Claude 담당 맥락·Claude 도구 필요성·실제 제한이나 성과에 따른 정식 대안이다. 두 후보의 성능이 동급이라고 전제하지 않는다. Claude Code와 Codex를 함께 쓰면 일반 구현에 Sol보다 Sonnet을 먼저 두는데, 이는 품질 우위가 아니라 코디네이터·리뷰가 이미 쓰는 Codex 사용량에 작업이 몰리지 않게 하고 구현과 리뷰의 모델 관점을 분리하기 위한 선택이다. 원인 분석이 깊거나 여러 모듈의 계약이 얽힌 작업은 일반 구현이 아닌 design으로 분류한다. 어려운 신뢰 경계 작업을 일반 구현으로 낮춰 배정하지 않는다.
-
-어려운 구현·설계는 기존 담당 맥락이 없는 새 작업에 Claude Code의 Opus 5.5와 Antigravity의 Neon을 대등한 1순위 후보로 본다. 기본 profile은 Claude Code를 선택했으면 Opus를 design에 등록한다. Sol은 다음 후보이자 독립 리뷰의 주요 후보다. 진행 중인 적절한 작업을 우선순위 변경만으로 교체하지 않는다. 사용자가 두 모델의 비교를 선택한 경우에만 [모델 선택 문서](../../../docs/model-selection.md)의 무작위 배정 순서를 따른다. 이 배정은 운영 선택이며 어느 모델이 더 우수하다는 실측 결과가 아니다.
-
-profile은 역할마다 첫 도구의 후보 하나만 등록한다. 위 대안 후보(예: 혼합 구성의 Sonnet 일반 구현, Sol 설계)를 해당 작업에 쓰려면 허용 목록의 변경 권한 규칙에 따라 사용자가 역할·모델을 지정해야 한다. 모든 역할을 최상위 후보로 고정하지 않는다. 기존 세션의 모델을 임의로 바꾸지 않는다.
-
-Codex 코디네이터의 기본은 Astra high다. 계획·지식 통합이 중요한 새 복합 작업에서는 Claude Code의 Opus 5.5 high를 코디네이터 시험 후보로 검토할 수 있다. 이는 즉시 전환이나 xhigh·max 의무화를 뜻하지 않으며, 기존 코디네이터 세션·모델·실행 도구를 자동으로 바꾸지 않는다. 코디네이터 도구 변경은 사용자의 `--coordinator` 선택으로만 한다. 시험을 위해 중복 구현이나 별도 벤치마크를 만들지 않는다.
+- 완료 조건이 명확한 구현은 implementation, 복합 설계·권한·신뢰 경계·대규모 이행은 design으로 분류한다. 신규 개발은 적격 도구가 여럿일 때 도구별 동일한 확률로 한 번 추첨한다. 하나면 그대로 사용하고 없으면 대기한다. 선호와 다르다는 이유로 다시 뽑지 않는다.
+- 조사·재현은 analysis를 사용한다. 적격한 Antigravity 후보가 있으면 우선하고, 그 밖에는 필요한 도구와 근거로 제한한 뒤 동등한 후보 사이에서 선택한다.
+- 독립 리뷰는 `--role review --implementer` 뒤에 주요 위험을 구현한 도구를 지정한다. 일반은 general, 고난도는 `--review-focus hard`를 사용한다. 일반은 review, 그 외는 review_hard의 허용 목록에 한정한다. Claude Code 구현은 Codex, Codex 구현은 Claude Code를 우선한다. Antigravity 구현은 일반에서 두 후보가 적격하면 균등 추첨하고 고난도에서는 Claude Code를 우선한다. 구현 도구가 불명확하면 일반은 Codex, 고난도는 Claude Code를 우선한다.
+- 인증·권한·개인정보·자금·데이터 손실 등 고위험 변경은 같은 버전을 두 독립 세션에서 검토한다. `--review-focus correctness`는 정확성·상태 전이 관점으로 Claude Code를, `--review-focus boundaries`는 설계·운영·신뢰 경계 관점으로 Codex를 우선한다. 각 관점의 근거와 미확인 사항을 별도로 확인한다.
+- 우선 도구가 없으면 남은 허용 후보에서 선택한다. 같은 도구의 같은 모델로도 다른 세션에서 검토할 수 있다. 구현하거나 구체적 해결 설계를 주도한 세션은 제외한다. 필요한 검증을 확보하지 못하면 미완료로 보고한다. 수정 후 기존 리뷰어는 관련 변경과 미해결 지적을 확인한다.
 
 ## 지원 ID와 실제 실행
 
-| CLI 실행 파일 | Orca 에이전트 ID | 확인 방법 |
-|---|---|---|
-| `codex` | `codex` | 해당 버전의 모델 선택·설정 안내에서 모델 ID와 effort 지원 확인 |
-| `claude` | `claude` | 해당 버전의 모델 선택·설정 안내에서 모델 ID와 effort 지원 확인 |
-| `agy` | `antigravity` | `agy models`의 현재 계정별 단일 ID 확인 |
+모델 이름은 계열이다. 사용자 지정 버전을 우선하고, 그 밖에는 실행 호스트에서 제공되는 같은 계열의 최신 정식 버전을 확인한다. 미리보기·숨김 모델은 제외한다. 평가를 위해 고정한 버전이나 기존 세션을 자동 변경하지 않는다. 새 버전을 처음 배정할 때는 실제 ID를 알린다.
 
-표의 모델 이름은 배정 목표다. ID를 추측하지 않는다. 예를 들어 Antigravity 목록이 `gemini-4-neon-high`처럼 수준을 포함한다면 그 단일 ID를 사용하고, Orca의 별도 effort 옵션과의 관계는 현재 버전 가이드로 확인한다. `agy`를 Orca 에이전트 ID로 사용하지 않는다.
+Orca 1.4.323에서 확인한 `orca agent models --agent claude --json`의 도구 자리에 선택한 `codex`, `claude`, `antigravity`를 쓴다. `ai assess`도 같은 목록을 사용한다. 조회 시각·출처와 현재 작업 공간을 확인한다. ID와 effort 값은 목록에 나온 조합으로 전달한다. `agy`의 단일 모델명에서 Orca 인수를 임의로 조합하지 않는다. Claude 별칭과 다른 제품에서 제공하는 Claude 모델을 같은 실행 경로로 간주하지 않는다.
 
-사용자의 시작 요청에 선택한 프로필과 배정 권한을 명시한다. Orca 가이드가 사용자 지정 모델만 허용하는 경우 명시적 프로필 선택을 근거로 삼되, 이를 받아들이지 않는 환경에서는 사용자에게 실제 에이전트·모델 선택을 요청한다. 지침 설치만으로 모든 런처가 모델 지정 권한을 인정한다고 가정하지 않는다.
-
-요청한 agent/model/effort와 실제 launch 영수증·실행 기록을 대조한다. 재개·후속 워커도 요청값과 실제 실행 모델을 함께 확인해 의도치 않은 모델 변경이 없는지 점검한다. 접근 불가 또는 설정 미지원이면 대안과 차이를 알리고 선택한다. 기본값으로 조용히 대체하거나 같은 실패를 반복하지 않는다. 하나의 CLI만 선택해도 모든 역할을 해당 도구의 별도 세션에 배정한다. 도구 조합은 다르지만 배정·보고·독립 리뷰 흐름은 동일하게 검증한다.
+목록이 오래됐거나 상충하면 해당 버전의 실행 가이드·CLI·공식 제공 안내를 대조한다. 모델·effort 지정 권한과 실제 접근을 확인한다. 필요한 권한이 없으면 사용자에게 선택을 요청한다. 제품 내부 자동 위임은 사용자 요청과 워커 소유권 조건이 충족될 때만 사용한다. 실행 후 요청값과 실제 실행 기록을 대조하고 차이가 있으면 알린다.
 
 ## 속도와 사용량
 
@@ -96,9 +83,9 @@ Orca 작업을 다른 내장 subagent 실행으로 대체하고 같은 작업이
 
 ## 한도에 따른 전환
 
-역할 배정은 `ai route --role coordinator|implementation|design|review|analysis` 중 해당 역할로 허용 후보를 계산한다. 어려운 구현·설계는 design, 일반 구현은 implementation을 사용한다. 반환 결과의 `handoff_required`는 첫 후보가 아닌 대체 후보가 선택됐을 때만 true다. 관계없는 제한을 함께 전달해도 해당 역할의 첫 후보가 남아 있으면 인계가 필요하지 않다. `ai`를 설치하지 않았다면 가이드 체크아웃의 `python3 manage.py route`를 같은 인자로 사용한다. 반환 모델명은 정책 식별자이며 실행 ID가 아니다. 현재 실행 가이드·모델 목록에서 실제 ID를 확인한다. 후보가 없으면 기다리며 승인되지 않은 모델·공급자나 유료 경로를 추가하지 않는다.
+버전 2의 `handoff_required`는 해당 도구의 대체 모델이 선택될 때만 참이다. 버전 1에서는 저장된 순서의 두 번째 이후 후보를 뜻한다. 실행 중인 워커가 교체되면 이 값과 무관하게 소유권을 확인하고 인계한다. route는 상태·한도·실행 모델을 조회하지 않는다.
 
-한도 오류가 확인되면 모델별 제한은 `--blocked-model claude:opus`, 계정 전체 제한은 `--blocked-agent claude`처럼 전달한다. 범위가 불명확하면 해당 도구 전체를 차단한다. Antigravity의 Hydrogen·Neon은 같은 Gemini 한도를 쓰므로, 그 한도가 소진됐다면 `--blocked-model antigravity:neon`이 아니라 `--blocked-agent antigravity`로 전달한다. 모델만 차단하면 Hydrogen이 그 역할의 다음 후보로 등록돼 있을 때 route가 같은 한도의 Hydrogen을 반환한다. 한 작업에서 확인된 모든 제한을 누적해서 전달하며, 초기화·접근 회복의 근거 없이 차단을 지우지 않는다. route는 상태를 저장하거나 사용량을 조회하지 않는다. 단순 도구·인증 오류를 한도 소진으로 분류하지 않는다.
+모델별 제한은 `--blocked-model claude:opus`, 계정 전체 제한은 `--blocked-agent claude`처럼 전달한다. 범위가 불명확하거나 같은 사용량 그룹 전체가 소진됐으면 해당 도구를 차단한다. 제한을 호출마다 누적하며 회복 근거 없이 해제하지 않는다. 한도에 따른 대체는 여유가 확인된 후보로 제한한다. 단순 인증·도구 오류는 한도 소진으로 분류하지 않는다.
 
 사전 허용 후보가 반환되면 전환 사실·모델·이유를 알린다. 이전 워커의 Task/Dispatch 상태와 편집 종료를 Orca에서 확인한 후에만 현재 복구 가이드에 따라 같은 작업을 재배정한다. 무응답·타임아웃만으로 새 워커를 시작하지 않는다. 회로 차단·사람의 승인 게이트를 우회하지 않는다.
 

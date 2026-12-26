@@ -1,6 +1,6 @@
 # 사용량 제한과 모델 인계
 
-기본 코디네이터는 Codex 선택 시 Astra high, Claude Code 선택 시 Opus high입니다(확인일 기준 Opus 5.5). Antigravity 단독은 Hydrogen high로 시작하되 코디네이터 적합성을 실습으로 확인합니다. Antigravity 코디네이터로 Neon을 고를 수 있지만 Hydrogen과 같은 한도를 쓰므로 워커 작업량과 함께 판단합니다.
+새 담당을 고르기 전에 모델 접근과 한도 공유 범위를 확인합니다. 이미 진행 중인 작업은 소유권과 남은 검증을 정리한 뒤 인계합니다. CLI가 하나든 여럿이든 사용자에게 허용받은 범위에서만 진행합니다.
 
 ## 대체 후보를 미리 허용하기
 
@@ -12,18 +12,9 @@ python3 manage.py apply --agents claude --allow-fallback
 python3 manage.py profile
 ```
 
-`--allow-fallback`이 없으면 각 역할의 첫 모델만 등록하며 한도 소진 시 대기합니다. 이 옵션은 같은 도구 안에서 Fable → Opus → Sonnet, Opus → Sonnet, Astra → Sol, Neon → Hydrogen 순서를 등록합니다. 기본 Sonnet·Sol·Hydrogen에는 다음 후보가 없습니다. 다른 구독이나 공급자까지 자동 허용하지 않습니다. 구독 한도를 공유하면 대체 모델도 사용할 수 없을 수 있습니다.
+버전 2는 역할마다 허용한 각 도구의 첫 후보를 먼저 검토합니다. `--allow-fallback`은 [시작값 표](../skills/agent-team-guide/references/runtime-profile.md)에 있는 **같은 도구 안의 추가 후보**까지 허용합니다. 버전 1은 저장된 순서를 그대로 따릅니다. 계정 전체가 제한되면 같은 계정에서 모델만 바꿔도 사용할 수 없을 수 있습니다.
 
-선택적으로 Fable을 코디네이터로 쓰려면 `--agents claude --coordinator-model fable --allow-fallback`을 지정합니다. 모델 이름은 이 가이드의 정책 식별자이며 모델 계열을 뜻합니다(예전 이름 `fable-5.2`도 받습니다). 실제 CLI 모델 ID·접근 가능 여부·effort 지원은 실행 전에 확인해야 합니다.
-
-로컬 `~/.agents/state/agent-orchestration-guide/profile.json`은 사용자가 선택한 도구·역할별 후보를 저장합니다. 토큰·계정·프로젝트 기록은 넣지 않습니다.
-
-- 도구 선택은 `apply --agents ...`로만 바꿉니다. 이 명령이 선택한 도구의 지침 연결과 제외한 도구의 정리를 함께 처리합니다. profile.json의 agents를 직접 편집하지 마세요.
-- roles 후보는 agents 안의 도구와 그 도구의 지원 정책 모델만 쓸 수 있습니다. agents 밖의 도구를 후보로 넣으면 `profile`과 `route`가 프로필 전체를 거부합니다. 다른 도구를 쓰려면 `apply --agents ...`로 그 도구를 선택하세요.
-- 같은 도구 안의 후보를 직접 편집하는 일은 사용자가 결정합니다. 에이전트는 사용자의 명시 지시 없이 profile을 편집하거나 후보·도구를 늘리지 않습니다.
-- `apply --agents ...`는 후보를 다시 생성하고, 인자 없는 `apply`는 저장된 선택을 유지합니다.
-
-기본 허용 목록에 없는 Fable·Neon·Astra 상향, 현재 검증기가 지원하지 않는 Terra·Luna·Haiku·Carbon·low·xhigh의 조건, 2026-11-30 제거되는 Argon의 처리는 [실사용 재현 기본 프로필](../skills/agent-team-guide/references/runtime-profile.md)에 정리했습니다.
+`apply --agents ...`는 역할별 후보를 새로 생성합니다. `--coordinator`, `--coordinator-model`, `--skip-ai` 등 필요한 옵션을 모두 다시 지정하세요. 인자 없는 `apply`는 저장한 선택을 유지합니다. [사용자 선택 변경](model-selection.md#설정을-바꾸고-싶다면)은 사용자가 결정합니다.
 
 ## 제한을 확인한 뒤 다음 후보 계산
 
@@ -34,11 +25,11 @@ ai route --role coordinator --blocked-model claude:opus
 ai route --role coordinator --blocked-agent claude
 ```
 
-역할은 coordinator(조율), implementation(일반 구현), design(어려운 구현·설계), review(독립 리뷰), analysis(조사·분석)입니다. Claude 단독에서 일반 구현은 Sonnet, 설계·리뷰·분석은 Opus를 사용합니다. 혼합 구성에서는 Antigravity를 선택했다면 일반 구현에 Hydrogen, Claude Code를 선택했다면 어려운 구현·설계에 Opus를 먼저 등록합니다. `handoff_required`는 대체 후보가 선택됐을 때만 true입니다. 다른 모델의 제한을 함께 전달해도 해당 역할의 첫 후보가 그대로 선택되면 인계가 필요하지 않습니다.
+위 Claude Code 예시에서는 평소 Opus, Opus만 제한된 경우 Sonnet을 반환합니다. 도구 전체가 차단되면 `target`이 비어 있고 `action=wait`와 종료 코드 1을 반환합니다. 후보가 있으면 종료 코드 0입니다. `handoff_required`는 대체 후보를 선택했을 때만 참입니다. 진행 중이던 워커의 존재나 종료 여부를 검사하지 않습니다.
 
-이 명령들은 조회·후보 계산만 합니다. 마지막 명령은 Claude 계정 전체가 제한된 경우이며 Claude만 선택했다면 target 없이 action=wait와 종료 코드 1을 반환합니다. 선택 가능한 후보는 종료 코드 0입니다. 모델별 제한은 `--blocked-model`, 계정 전체 제한·범위를 모르는 제한은 `--blocked-agent`로 전달합니다. 여러 제한은 옵션을 반복해 누적합니다. Antigravity의 Hydrogen·Neon은 같은 Gemini 한도를 쓰므로, 그 한도가 소진됐다면 `ai route --role coordinator --blocked-agent antigravity`처럼 Antigravity 전체를 차단합니다. `--blocked-model antigravity:neon`만 전달하면, Hydrogen이 그 역할의 다음 후보로 등록돼 있을 때 같은 한도의 Hydrogen이 반환됩니다. 다음 호출에도 확인된 제한 전체를 전달해야 하며 route 자체는 제한을 저장하거나 초기화 시각을 감시하지 않습니다.
+한도 범위가 불분명하거나 여러 모델이 같은 한도를 쓰면 도구 전체를 차단합니다. 예를 들어 Antigravity의 Gemini 공유 한도가 소진됐다면 `--blocked-agent antigravity`를 사용합니다. `--blocked-model antigravity:neon`만 지정하면 같은 한도의 다른 계열이 남을 수 있습니다. 여러 제한은 옵션을 반복해 누적합니다. 다음 호출에도 확인된 제한을 모두 전달합니다.
 
-`--skip-ai` 설치에서는 같은 체크아웃의 `python3 manage.py profile`과 `python3 manage.py route ...`를 사용합니다. 도구·네트워크·인증 오류를 모델별 사용량 제한으로 추정하지 않습니다. CLI 실행 파일의 존재도 계정 접근·잔여 한도의 증거가 아닙니다.
+기존 담당이 쓰던 도구 안에서만 대안을 구하려면 `--agent`로 제한합니다. 혼합 구성에서 다른 도구의 첫 후보가 선택돼도 실제 담당이 바뀌면 아래 인계가 필요합니다. `--skip-ai` 설치에서는 가이드 폴더의 `python3 manage.py`에 같은 인자를 전달합니다.
 
 ## 실제 전환은 Orca 상태를 확인한 뒤
 

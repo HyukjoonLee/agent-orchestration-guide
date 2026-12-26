@@ -2,6 +2,8 @@
 
 “이 작업에 누가 적합한가?”를 판단하려면 **사용자가 허용한 후보**, **지금 실행 가능한 모델**, **실제로 맡길 일**을 함께 확인해야 합니다. 도구 하나로 역할을 나눠도, 여러 도구에 역할을 분산해도 절차는 같습니다.
 
+[첫 실습](../examples/task-list/README.md)에서는 코디네이터가 지원 여부와 사용 권한을 확인합니다. 아래는 이후 실무에서 배정 기준을 점검하고 싶을 때 쓰는 심화 절차입니다.
+
 ## 1. 작업과 담당을 먼저 정합니다
 
 같은 변경을 맡았던 담당자가 후속 수정까지 이어갈 수 있는지 먼저 확인합니다. 재개할 때마다 모델을 바꾸거나 다시 추첨하지 않습니다. 조사만 맡은 세션을 자동으로 구현 담당으로 정하지도 않습니다.
@@ -38,6 +40,8 @@ orca agent models --agent claude --json
 
 `result.models[].id`와 해당 모델의 `efforts[].value`를 대조합니다. 예를 들어 CLI에서 추론 강도가 모델명에 붙어 보여도 Orca에서는 별도 값일 수 있습니다. 문자열로 조합하지 마세요. 지원되지 않는 명령이거나 조회에 실패했다면 설치 버전의 가이드와 CLI에서 확인하고, 확인할 수 없는 후보는 배정에서 제외합니다.
 
+목록이 길면 `ai assess --role implementation --brief`로 도구별 모델 수와 변경 여부를 먼저 확인할 수 있습니다. 실제 ID와 effort를 보려면 `--brief`를 뺍니다.
+
 ## 3. 필요한 때에만 다시 평가합니다
 
 `assess`의 `reassessment_due`가 참이면 `reason`을 살펴봅니다.
@@ -45,9 +49,12 @@ orca agent models --agent claude --json
 | reason | 의미 |
 |---|---|
 | `missing`, `invalid` | 이 역할의 확인 기록이 없거나 읽은 값이 유효하지 않음 |
-| `changed` | 해당 도구의 모델 ID·지원 effort 또는 역할별 후보가 변경됨 |
+| `changed` | 프로필 버전, 도구의 모델 ID·지원 effort 또는 역할별 후보가 변경됨 |
 | `expired` | 마지막 확인 후 7일 이상 지남 |
 | `current`, `confirmed` | 직전 확인을 재사용할 수 있거나 이번 확인을 기록함 |
+| `partial`, `unavailable` | 일부 또는 전체 도구 조회 실패. `failed_agents`에서 확인 |
+
+조회 실패 시에도 성공한 도구의 결과를 출력하고 종료 코드 1을 반환합니다. 이때는 확인값을 발급하지 않으며 `--confirm`으로 이전 기록을 덮어쓸 수 없습니다. 미확인 도구는 이번 `route`에 `--blocked-agent`로 제외하세요. 실행 가능한 도구가 없으면 대기합니다.
 
 이 값은 재검토할 시점을 알려줍니다. 모델의 성능, 요금제, 잔여 한도, 사용자의 권한까지 판정하지 않습니다. 제공 조건이 바뀌었거나 성능 근거가 없으면 날짜와 관계없이 다시 봅니다. 신규 배정이 없을 때는 주기적으로 실행할 필요가 없습니다.
 
@@ -84,6 +91,21 @@ ai route --role implementation
 ai assess --role review
 ai route --role review --implementer codex
 ```
+
+`--implementer`는 과거에 구현을 맡은 도구입니다. 지금 그 도구를 선택하지 않았더라도 입력할 수 있고, 이 값으로 사용 권한이 추가되지는 않습니다.
+
+결과의 `selection_reason`을 확인하세요.
+
+| 값 | 선정 이유 |
+|---|---|
+| `review_preference` | 구현 도구와 검토 관점에 맞는 우선 도구를 선택 |
+| `review_pool` | 우선 도구가 없어 Codex·Claude Code 중 남은 리뷰 후보를 선택 |
+| `only_eligible` | 차단 조건과 우선순위를 적용한 뒤 한 도구만 남음 |
+| `equal_draw` | 같은 우선순위의 적격 후보 사이에서 균등 추첨 |
+| `legacy_order` | 버전 1의 저장 순서 적용 |
+| `analysis_preference` | 조사 역할의 Antigravity 우선 규칙 적용 |
+
+예를 들어 Codex와 Antigravity만 선택한 환경에서 Codex가 구현하면 일반 리뷰도 Codex가 맡을 수 있습니다. 이 정책은 Codex·Claude Code에 리뷰 우선순위를 둡니다. `same_tool_as_implementer`가 참이면 같은 도구의 **다른 세션**을 쓰세요. 명시적으로 다른 도구를 원하고 해당 역할에 이미 허용했다면 `--agent antigravity`처럼 좁힐 수 있습니다.
 
 일반 변경은 한 관점으로 시작하고, 어려운 변경은 두 명령에 `--review-focus hard`를 붙입니다. 인증·권한·개인정보·자금·데이터 손실 위험이 있다면 **같은 변경을 두 독립 세션**에 나눠 아래 관점별로 검토합니다.
 

@@ -196,20 +196,25 @@ def review_tools(available, implementer, focus):
     else:
         preferred = 'codex'
     if preferred in available:
-        return [preferred]
+        return [preferred], 'review_preference'
     reviewers = [tool for tool in available if tool in ('codex', 'claude')]
-    return reviewers or available
+    if reviewers:
+        return reviewers, 'review_pool'
+    return available, 'remaining_reviewers'
 
 
 def choose_tool(available, role, implementer, focus):
     """Choose between equally suitable tools only after exclusions."""
-    if role == 'analysis' and 'antigravity' in available:
-        return 'antigravity'
-    if role == 'review':
-        available = review_tools(available, implementer, focus)
     if len(available) == 1:
-        return available[0]
-    return random.choice(available)
+        return available[0], 'only_eligible'
+    if role == 'analysis' and 'antigravity' in available:
+        return 'antigravity', 'analysis_preference'
+    reason = 'equal_draw'
+    if role == 'review':
+        available, reason = review_tools(available, implementer, focus)
+    if len(available) == 1:
+        return available[0], reason
+    return random.choice(available), 'equal_draw'
 
 
 def select_route(profile, role, blocked_models=(), blocked_agents=(), *,
@@ -218,8 +223,9 @@ def select_route(profile, role, blocked_models=(), blocked_agents=(), *,
     enabled = profile['agents']
     if agent is not None and agent not in enabled:
         raise SettingsError('Requested agent is not enabled')
-    if implementer is not None and (role != 'review' or implementer not in enabled):
-        raise SettingsError('Use an enabled --implementer only with --role review')
+    # Historical context only. The user may have removed the tool since implementation.
+    if implementer is not None and (role != 'review' or implementer not in AGENTS):
+        raise SettingsError('Use a known --implementer only with --role review')
     if any(tool not in enabled for tool in blocked_agents):
         raise SettingsError('Blocked agent is not enabled')
     blocked = blocked_pairs(enabled, blocked_models)
@@ -228,6 +234,7 @@ def select_route(profile, role, blocked_models=(), blocked_agents=(), *,
     result = {'role': role, 'target': None, 'launch_id_verified': False, 'launched': False}
     if role == 'review':
         result['review_focus'] = review_focus or 'general'
+        result['implementer'] = implementer
         result['independent_session_required'] = True
 
     # v1 was a single ordered list, even for user-edited cross-tool alternatives.
@@ -243,6 +250,7 @@ def select_route(profile, role, blocked_models=(), blocked_agents=(), *,
         if tool in blocked_agents or (tool, target['model']) in blocked:
             continue
         if profile['version'] == 1:
+            result['selection_reason'] = 'legacy_order'
             return selected(result, target, index > 0)
         eligible.setdefault(tool, (target, fallback))
 
@@ -251,12 +259,15 @@ def select_route(profile, role, blocked_models=(), blocked_agents=(), *,
         return result
     primary = [tool for tool, (_, alternative) in eligible.items() if not alternative]
     available = primary or list(eligible)
-    chosen = choose_tool(available, role, implementer, review_focus or 'general')
+    chosen, reason = choose_tool(available, role, implementer, review_focus or 'general')
+    result['selection_reason'] = reason
     target, alternative = eligible[chosen]
     return selected(result, target, alternative)
 
 
 def selected(result, target, fallback):
+    if result.get('implementer') is not None:
+        result['same_tool_as_implementer'] = target['agent'] == result['implementer']
     result.update(target=target, fallback=fallback, handoff_required=fallback,
                   important_decisions_require_review=fallback)
     return result

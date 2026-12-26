@@ -83,6 +83,43 @@ class AssessmentTests(unittest.TestCase):
         self.assertTrue(self.check('review', 'correctness')['reassessment_due'])
         self.assertTrue(self.check('review')['reassessment_due'])
 
+    def test_policy_version_changes_identity_even_with_identical_candidates(self):
+        token = self.check()['fingerprint']
+        self.check(confirm=token)
+        profile = json.loads(self.profile.read_text())
+        del profile['roles']['review_hard']
+        profile['version'] = 1
+        self.profile.write_text(json.dumps(profile))
+        self.assertEqual(self.check()['reason'], 'changed')
+        with self.assertRaises(manage.SettingsError):
+            self.check(confirm=token)
+
+    def test_partial_probe_reports_remaining_tools_and_never_confirms(self):
+        profile = manage.make_profile(['claude', 'codex', 'antigravity'], 'claude')
+        self.profile.write_text(json.dumps(profile))
+        catalog = {'models': {'example-a': ['high']}}
+        with patch('assessment.catalog_for', return_value=catalog), patch('builtins.print') as output:
+            manage.assess(self.home, 'implementation', None, None)
+            token = json.loads(output.call_args.args[0])['fingerprint']
+            manage.assess(self.home, 'implementation', None, token)
+        before = self.record.read_bytes()
+
+        def probe(tool):
+            if tool == 'claude':
+                raise manage.SettingsError('private provider error')
+            return catalog
+
+        for confirm in (None, token):
+            with patch('assessment.catalog_for', side_effect=probe), patch('builtins.print') as output:
+                with self.assertRaises(manage.SettingsError):
+                    manage.assess(self.home, 'implementation', None, confirm)
+            report = json.loads(output.call_args.args[0])
+            self.assertEqual(report['reason'], 'partial')
+            self.assertNotIn('fingerprint', report)
+            self.assertEqual(report['failed_agents'], ['claude'])
+            self.assertEqual(set(report['catalogs']), {'antigravity', 'codex'})
+            self.assertEqual(before, self.record.read_bytes())
+
     def test_bad_or_missing_catalog_preserves_prior_confirmation(self):
         token = self.check()['fingerprint']
         self.check(confirm=token)
@@ -92,9 +129,10 @@ class AssessmentTests(unittest.TestCase):
             self.response = bad
             with self.assertRaises(manage.SettingsError):
                 self.check(confirm=token)
-        with patch('assessment.subprocess.run', side_effect=FileNotFoundError):
+        with patch('assessment.subprocess.run', side_effect=FileNotFoundError), patch('builtins.print') as output:
             with self.assertRaises(manage.SettingsError):
                 manage.assess(self.home, 'implementation', None, token)
+        self.assertEqual(json.loads(output.call_args.args[0])['reason'], 'unavailable')
         self.assertEqual(self.record.read_bytes(), old)
 
     def test_symlinked_evaluation_directory_is_refused(self):

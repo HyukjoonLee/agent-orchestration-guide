@@ -40,16 +40,26 @@ def check_catalog(profile, role, review_focus):
     key = role_key(profile, role, review_focus)
     targets = profile['roles'][key]
     tools = sorted({target['agent'] for target in targets})
-    catalogs = {tool: catalog_for(tool) for tool in tools}
+    catalogs = {}
+    failures = []
+    for tool in tools:
+        try:
+            catalogs[tool] = catalog_for(tool)
+        except SettingsError:
+            failures.append(tool)
+    report = {'role': role, 'review_focus': review_focus, 'profile_version': profile['version'],
+              'candidates': targets, 'catalogs': catalogs, 'failed_agents': failures}
+    if failures:
+        # A partial catalog cannot identify a completed evaluation.
+        return report
     # Observation times change between probes. Compare only IDs, efforts and approved choices.
     snapshot = {
-        'role': role, 'focus': review_focus, 'candidates': targets,
+        'version': profile['version'], 'role': role, 'focus': review_focus, 'candidates': targets,
         'models': {tool: catalog['models'] for tool, catalog in catalogs.items()},
     }
     encoded = json.dumps(snapshot, sort_keys=True).encode()
-    fingerprint = hashlib.sha256(encoded).hexdigest()
-    return {'role': role, 'review_focus': review_focus, 'candidates': targets,
-            'catalogs': catalogs, 'fingerprint': fingerprint}
+    report['fingerprint'] = hashlib.sha256(encoded).hexdigest()
+    return report
 
 
 def evaluation_reason(path, fingerprint, now):

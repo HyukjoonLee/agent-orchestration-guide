@@ -120,11 +120,22 @@ def route(home, role, blocked_models=(), blocked_agents=(), **options):
     return result['target'] is not None
 
 
-def assess(home, role, review_focus, confirm):
+def assess(home, role, review_focus, confirm, brief=False):
     if role == 'review' and review_focus is None:
         review_focus = 'general'
     profile = load_profile(home)
     report = check_catalog(profile, role, review_focus)
+    catalogs = report['catalogs']
+    if brief:
+        del report['catalogs']
+        report['catalog_sizes'] = {tool: len(data['models']) for tool, data in catalogs.items()}
+    if report['failed_agents']:
+        reason = 'partial' if catalogs else 'unavailable'
+        report.update(reason=reason, reassessment_due=True)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        failed = ', '.join(report['failed_agents'])
+        raise SettingsError(f'목록 조회 실패 ({failed}). 기존 평가 기록을 유지합니다. '
+                            'Orca와 해당 CLI를 확인하고 미확인 도구는 배정에서 제외하세요.')
     name = role if review_focus is None else role + '-' + review_focus
     path = state_dir(home) / 'assessments' / (name + '.json')
     safe_path(path, home)
@@ -608,6 +619,7 @@ def main():
     assessment = sub.add_parser('assess', help='Check selected Orca model catalogs for changes')
     assessment.add_argument('--role', choices=ROLES, required=True)
     assessment.add_argument('--review-focus', choices=REVIEW_FOCUSES)
+    assessment.add_argument('--brief', action='store_true', help='Show counts instead of full model catalogs')
     assessment.add_argument('--confirm', metavar='FINGERPRINT', help='Record a completed evaluation locally')
     sub.add_parser('update', help='Update only selected agent CLIs')
     sub.add_parser('profile', help='Show local selection and authorized candidates')
@@ -618,7 +630,7 @@ def main():
             print(json.dumps(load_profile(home), ensure_ascii=False, indent=2))
             return 0
         if args.command == 'assess':
-            assess(home, args.role, args.review_focus, args.confirm)
+            assess(home, args.role, args.review_focus, args.confirm, args.brief)
             return 0
         if args.command == 'route':
             selected = route(home, args.role, args.blocked_model, args.blocked_agent,

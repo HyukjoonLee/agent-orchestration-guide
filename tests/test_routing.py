@@ -93,10 +93,29 @@ class RoutingTests(unittest.TestCase):
             with self.assertRaises(SettingsError):
                 select_route(profile, 'implementation', **options)
         with self.assertRaises(SettingsError):
-            select_route(profile, 'review', implementer='codex')
+            select_route(profile, 'review', implementer='unknown')
         self.profile['roles']['coordinator'].append(self.profile['roles']['design'][1])
         with self.assertRaises(SettingsError):
             validate_profile(self.profile)
+
+    def test_previous_implementer_is_context_only(self):
+        profile = make_profile(['claude'])
+        result = select_route(profile, 'review', implementer='codex')
+        self.assertEqual(result['target']['agent'], 'claude')
+        self.assertFalse(result['same_tool_as_implementer'])
+        result = select_route(profile, 'review', implementer='codex', blocked_agents=['claude'])
+        self.assertIsNone(result['target'])
+
+    def test_same_tool_review_explains_preference_and_allows_explicit_override(self):
+        for tool in ('codex', 'claude'):
+            profile = make_profile([tool, 'antigravity'], tool)
+            result = select_route(profile, 'review', implementer=tool)
+            self.assertEqual(result['selection_reason'], 'review_pool')
+            self.assertTrue(result['same_tool_as_implementer'])
+            self.assertTrue(result['independent_session_required'])
+            result = select_route(profile, 'review', implementer=tool, agent='antigravity')
+            self.assertEqual(result['target']['agent'], 'antigravity')
+            self.assertFalse(result['same_tool_as_implementer'])
 
     def test_analysis_prefers_helium_and_allows_an_explicit_choice(self):
         self.assertEqual(select_route(self.profile, 'analysis')['target']['model'], 'helium')
